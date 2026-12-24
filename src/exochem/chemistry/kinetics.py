@@ -1,0 +1,185 @@
+"""Chemical source terms and their exact Jacobian (JAX).
+
+The model state is the number density of every species; the solved ("X")
+species are updated, "C" species are constants and "F" species are in
+photochemical equilibrium.  For one atmospheric layer the net chemical
+production of every species is::
+
+    dn/dt = sum_r nu_r * ( kf_r prod(n_reactants) - kr_r prod(n_products) )  +  photolysis
+
+The Jacobian with respect to the solved species is assembled from the mass-action
+derivatives (:meth:`Kinetics._make_jacobian`): each reaction only contributes to the few
+entries that involve its own reactants and products.  ``jax.jacfwd`` of the source gives
+the same matrix but re-evaluates the whole network once per solved species; it is kept as
+:meth:`Kinetics.jacobian_autodiff`, the reference the tests compare against.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from .network import Network
+
+
+@dataclass
+class Layout:
+    """Where each species class lives in the full ``(nlayer, nsp)`` state."""
+    nsp: int
+    xcols: np.ndarray       # solved species columns (X and A)
+    ccols: np.ndarray       # constant species
+    fcols: np.ndarray       # photochemical-equilibrium species
+    water_x: int            # position of H2O within xcols, or -1
+
+
+class Kinetics:
+    def __init__(self, net: Network, layout: Layout):
+        self.net, self.lay = net, layout
+        nsp = layout.nsp
+        self.xcols = jnp.asarray(layout.xcols)
+        self.ccols = jnp.asarray(layout.ccols)
+        self.fcols = jnp.asarray(layout.fcols)
+        self.r = tuple(jnp.asarray(net.react[:, s]) for s in range(3))
+        self.p = tuple(jnp.asarray(net.prod[:, s]) for s in range(3))
+        self.pr = jnp.asarray(net.p_react)
+        self.pp = tuple(jnp.asarray(net.p_prod[:, s]) for s in range(3))
+        self.kf = jnp.asarray(net.kf)
+        self.kr = jnp.asarray(net.kr)
+        self.rain_mask = jnp.asarray(
+            np.array([layout.xcols[i] != 6 for i in range(len(layout.xcols))], dtype=float))
+        self._local = self._make_local()
+        self._local_jacobian = self._make_jacobian()
+        self.source = jax.jit(self._source)
+        self.source_and_jacobian = jax.jit(self._source_and_jacobian)
+        self.fast_equilibrium = jax.jit(self._fast_equilibrium)
+
+    # ------------------------------------------------------------------
+    def _full(self, y, c, f):
+        nsp = self.lay.nsp
+        x = jnp.zeros(nsp + 1).at[self.xcols].set(y).at[self.ccols].set(c)
+        x = x.at[self.fcols].set(f)
+        return x.at[nsp].set(1.0)             # padding slot (value 1) for missing reactants
+
+    def _rates(self, x, kf, kr):
+        rf = kf * x[self.r[0]] * x[self.r[1]] * x[self.r[2]]
+        rr = kr * x[self.p[0]] * x[self.p[1]] * x[self.p[2]]
+        return rf, rr
+
+    def _make_local(self):
+        nsp = self.lay.nsp
+        water_x = self.lay.water_x
+        water_col = int(self.lay.xcols[water_x]) if water_x >= 0 else -1    # H2O column of the full table
+
+        def local(y, c, f, kf, kr, J, rain, tcond, nsat):
+            x = self._full(y, c, f)
+            rf, rr = self._rates(x, kf, kr)
+            net = rf - rr
+            dx = jnp.zeros(nsp + 1)
+            for s in range(3):
+                dx = dx.at[self.p[s]].add(net).at[self.r[s]].add(-net)
+            rj = J * x[self.pr]                       # photolysis
+            dx = dx.at[self.pr].add(-rj)
+            for s in range(3):
+                dx = dx.at[self.pp[s]].add(rj)
+            dy = dx[self.xcols]
+            xw = x[water_col] if water_col >= 0 else 0.0                    # H2O density
+            dy = dy - y * rain[self.xcols] * xw * self.rain_mask
+            if water_x >= 0:                           # H2O condensation sink
+                sink = jnp.where(xw > nsat, tcond * (xw - nsat) * xw, 0.0)
+                dy = dy.at[water_x].add(-sink)
+            return dy
+
+        return local
+
+    def _make_jacobian(self):
+        """``d(local)/dy`` of one layer, written out term by term (same equations as :meth:`_make_local`)."""
+        nsp = self.lay.nsp
+        nx = len(self.lay.xcols)
+        water_x = self.lay.water_x
+        water_col = int(self.lay.xcols[water_x]) if water_x >= 0 else -1
+
+        # Matrix column (= row) of every species; everything that is not solved, and the padding
+        # slot, goes to the extra index nx, which is cut off at the end.
+        col = np.full(nsp + 1, nx)
+        col[np.asarray(self.lay.xcols)] = np.arange(nx)
+        react, prod = np.asarray(self.net.react), np.asarray(self.net.prod)
+        p_react, p_prod = np.asarray(self.net.p_react), np.asarray(self.net.p_prod)
+
+        # Thermal: (rf - rr) of a reaction depends on its 6 slots and changes the same 6 species
+        # (+ for the products, - for the reactants).  Flat positions in the (nx+1, nx+1) matrix:
+        variables = np.concatenate([react, prod], axis=1)
+        targets = np.concatenate([prod, react], axis=1)
+        where = jnp.asarray((col[targets][:, :, None] * (nx + 1) + col[variables][:, None, :]).reshape(-1))
+        sign = jnp.asarray([1.0, 1.0, 1.0, -1.0, -1.0, -1.0])
+        # Photolysis: J x[reactant] depends on the reactant alone
+        p_targets = np.concatenate([p_react[:, None], p_prod], axis=1)
+        p_where = jnp.asarray((col[p_targets] * (nx + 1) + col[p_react][:, None]).reshape(-1))
+        p_sign = jnp.asarray([-1.0, 1.0, 1.0, 1.0])
+        diag = jnp.arange(nx)
+
+        def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat):
+            x = self._full(y, c, f)
+            a = [x[self.r[s]] for s in range(3)]
+            b = [x[self.p[s]] for s in range(3)]
+            d = jnp.stack([kf * a[1] * a[2], kf * a[0] * a[2], kf * a[0] * a[1],            # d(rf - rr)/dv
+                           -kr * b[1] * b[2], -kr * b[0] * b[2], -kr * b[0] * b[1]], axis=1)
+            jac = jnp.zeros((nx + 1) * (nx + 1))
+            jac = jac.at[where].add((sign[None, :, None] * d[:, None, :]).reshape(-1))
+            jac = jac.at[p_where].add((p_sign[None, :] * J[:, None]).reshape(-1))
+            jac = jac.reshape(nx + 1, nx + 1)[:nx, :nx]
+            # rain-out:  -y rain x_water
+            xw = x[water_col] if water_col >= 0 else 0.0
+            loss = rain[self.xcols] * self.rain_mask
+            jac = jac.at[diag, diag].add(-loss * xw)
+            if water_x >= 0:
+                jac = jac.at[:, water_x].add(-y * loss)
+                # condensation:  -tcond (x_water - nsat) x_water, only when supersaturated
+                jac = jac.at[water_x, water_x].add(-jnp.where(xw > nsat, tcond * (2.0 * xw - nsat), 0.0))
+            return jac
+
+        return jacobian
+
+    def _args(self, y, c, f, J, rain, tcond, nsat):
+        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat)
+
+    def _source(self, y, c, f, J, rain, tcond, nsat):
+        return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat))
+
+    def _source_and_jacobian(self, y, c, f, J, rain, tcond, nsat):
+        args = self._args(y, c, f, J, rain, tcond, nsat)
+        s = jax.vmap(self._local)(*args)
+        jac = jax.vmap(self._local_jacobian)(*args)
+        return s, jac
+
+    def jacobian_autodiff(self, y, c, f, J, rain, tcond, nsat):
+        """The same Jacobian by forward-mode automatic differentiation (slow; used to test it)."""
+        return jax.vmap(jax.jacfwd(self._local, argnums=0))(*self._args(y, c, f, J, rain, tcond, nsat))
+
+    # ------------------------------------------------------------------
+    def _fast_equilibrium(self, y, c, f, J):
+        """n_F = P_F / L_F for the photochemical-equilibrium species (per layer)."""
+        nsp = self.lay.nsp
+
+        def one(y, c, f, kf, kr, J):
+            x = self._full(y, c, f)
+            rf, rr = self._rates(x, kf, kr)
+            P = jnp.zeros(nsp + 1)
+            L = jnp.zeros(nsp + 1)
+            for s in range(3):
+                P = P.at[self.p[s]].add(rf).at[self.r[s]].add(rr)
+            rj = J * x[self.pr]
+            for s in range(3):
+                P = P.at[self.pp[s]].add(rj)
+            L = L.at[self.pr].add(J)
+            # loss frequency: rate / n_species, written without dividing
+            rs = [x[self.r[s]] for s in range(3)]
+            ps = [x[self.p[s]] for s in range(3)]
+            for s in range(3):
+                o = [t for t in range(3) if t != s]
+                L = L.at[self.r[s]].add(kf * rs[o[0]] * rs[o[1]])
+                L = L.at[self.p[s]].add(kr * ps[o[0]] * ps[o[1]])
+            return (P / (L + 1e-24))[self.fcols]
+
+        return jax.vmap(one)(y, c, f, self.kf, self.kr, J)

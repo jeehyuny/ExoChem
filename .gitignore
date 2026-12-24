@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.DS_Store
+docs/_build/
+
+# Kept on the maintainer's machine, not part of the repository:
+# the data tree (opacities, cross sections, stellar spectra; see README, "Data"),
+/Library/
+# model output,
+/Results/
+# scratch files,
+/temp/
+# and personal configurations (examples/ has the same files with placeholder paths).
+/configs/
+
+# a helper for building PLATON opacity tables; not part of the repository
+/tools/exomol_to_platon.py

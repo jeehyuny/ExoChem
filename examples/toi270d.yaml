@@ -1,0 +1,147 @@
+name: TOI-270d
+
+planet:
+  # Planet mass [kg]; sets the surface gravity. (default: 5.972e+24)
+  mass_kg: 2.8547e+25
+  # Planet radius [m] (the radius at the bottom of the grid). (default: 6.371e+06)
+  radius_m: 13589300.0
+  # Equilibrium temperature [K]; the orbit follows from the star_spectrum, albedo and heat_redistribution.
+  # Give at most one of t_eq, insolation and orbit_au (none given: 1 AU). (default: none)
+  t_eq: 387.0
+  # Bond albedo, only used to convert t_eq into a flux. (default: 0)
+  albedo: 0.3
+  # f in T_eq = (f (1 - albedo) F / sigma)^(1/4): 0.25 = heat spread over the whole planet, 0.5 = dayside only, 2/3 = no redistribution. (default: 0.25)
+  heat_redistribution: 0.25
+  # insolation: 3.75173     (in S_earth (1361 W/m2); the same orbit)
+  # Stellar spectrum file (wavelength [nm], flux at 1 AU), relative to paths.data_root. (default: Library/Star/gj436.txt)
+  star_spectrum: Library/Star/gj644.txt
+
+paths:
+  # Directory holding Library/ and Condition/; every relative path below is relative to it. (default: .)
+  data_root: /path/to/exochem/
+  # Species list: name, class (X solved, C constant, F fast), mass, initial mixing ratio, boundary conditions.
+  # If the file exists it is used as it is, so you can edit it (for example make a species that stops convergence constant, C).
+  # If it does not exist it is written from the species of the RMG YAML, the manual YAML and the photolysis reactions:
+  # every species solved (X), lower boundary held at thermochemical equilibrium. Empty or {out_dir}/Species.dat = the species list of this run's output directory (follows out_dir if you change it). (default: none)
+  species_list: '{out_dir}/Species.dat'
+  # RMG-generated mechanism in Cantera YAML format (species thermo and reactions; the rates are used as they are). (default: none)
+  rmg_yaml: reaction/RMG/Yang_and_Hu_2024_Network.yaml
+  # Adjacency lists of the RMG species (one block per species, labelled as in the YAML). Species are identified by their molecular graph. (default: none)
+  rmg_species: reaction/RMG/Yang_and_Hu_2024_Species.txt
+  # Extra species and reactions in the same YAML format (optional); an RMG species of the same molecule takes precedence. (default: none)
+  manual_yaml: reaction/manual/manual.yaml
+  # Adjacency lists of the species in the manual YAML. (default: none)
+  manual_species: reaction/manual/manual_species.txt
+  # Chemkin tran.dat (Lennard-Jones diameter and well depth) of the RMG species. Used by `exochem check-collisions`; matched by species name, ignoring RMG's (number) suffix. (default: none)
+  rmg_transport: reaction/RMG/tran.dat
+  # Chemkin tran.dat of the manual-YAML species; used for species the RMG file does not cover. (default: none)
+  manual_transport: reaction/manual/manual_tran.dat
+  # Photolysis cross sections and quantum yields. (default: Library/PhotochemOpa/)
+  photo_dir: Library/PhotochemOpa/
+  # Gas opacity and collision-induced-absorption tables. (default: Library/Opacity/H2_FullT_LowRes/)
+  opacity_dir: Library/Opacity/
+  # Output directory; it must also contain tp.dat (and atom.dat for IMODE 0). (default: Result/run/)
+  out_dir: /path/to/exochem_results/TOI-270d/100x_TP_from_EPACRIS_kzz_1e4/
+
+transport:
+  # Eddy diffusion coefficient Kzz [cm2/s], uniform with altitude. Ignored if kzz_file is set. (default: 1e+08)
+  kzz: 10000.0
+  # Optional Kzz profile: a text file with two columns, altitude [km] and Kzz [cm2/s], interpolated linearly to the layer edges
+  # (constant beyond the first and last row). When given, it replaces the uniform kzz. (default: none)
+  kzz_file: ''
+
+solver:
+  # Starting composition:
+  # 0 = chemical equilibrium (needs atom.dat in out_dir),
+  # 1 = the Initial Mixing Ratio column of the species list, the same at every layer,
+  # 2 = restart from a Concentration.dat file (paths.restart_file, default <out_dir>/Concentration.dat). (default: 0)
+  imode: 2
+  # Convergence tolerance: stop when max |dn/dt|/n [1/s] (top 8 layers excluded) falls below this. (default: 1e-20)
+  tol: 1.0e-20
+
+plots:
+  # Redraw the monitoring figures every N iterations (0 = off); also at the end. (default: 100)
+  every: 100
+  # Resolution of every PNG figure in dots per inch. Higher is sharper but slower to draw and larger on disk; 150 is fine for quick looks during a run. (default: 600)
+  dpi: 600
+  # true: the pressure axis of the profile figures spans the pressure range of tp.dat (bottom to top of the model).
+  # false: fixed limits of the MATLAB scripts (about 0.1 Pa to 1e7 Pa; 1e-3 to 1e4 mbar for the radicals figure). (default: true)
+  y_from_tp: true
+  # Species whose production/loss budget is drawn (like checkrate_jeehyun.m); one rates_<species>.png per entry.
+  # Give a list of species names exactly as in the species list (CO, H2O; not H_2O).
+  # Each figure shows source and sink versus pressure, the 12 largest reactions, and their share of the local turnover.
+  # Example: rate_species: [H, CO]. Unknown names are skipped with a warning. (default: H)
+  rate_species: [CS2]
+  # true: include vertical transport (diffusion, escape, boundary fluxes) as one more term of the budget
+  # (dotted line, labelled 'transport (net)'); the total source and sink then include it, so they match at steady state.
+  # false: chemistry only. (default: false)
+  rate_transport: true
+  # true: draw the molecular structure of every species of the model into Species_structures.pdf in the output directory at the start of each run
+  # (a dot is an unpaired electron; hydrogens are written in the atom label).
+  # The same file can be written without running: exochem structures config.yaml. (default: true)
+  structures: true
+
+evolution:
+  # Species whose column density [cm-2] is recorded over time and plotted in one figure (evolution.png), as a list of names
+  # as in the species list (CH4, H2O; not CH_4). Example: [CH4, CO, H2O]. (default: CH4, CO, H2O, CO2, NH3, N2, H2S)
+  species: []
+  # Optional. By default only the total column density (whole atmosphere) is plotted. Add pressures [Pa] to get an extra panel
+  # each with the column above that pressure (top of the atmosphere down to it), e.g. [100, 10000]. 100 Pa = 1 mbar. (default: none)
+  pressure_pa: []
+  # Record every N iterations (0 = off). The first iteration is always recorded; results go to <out_dir>/Evolution.dat. (default: 10)
+  every: 10
+
+sensitivity:
+  # true: after `exochem run` has converged, run the sensitivity analysis on the result (same as `exochem sensitivity`, starting from the converged state).
+  # false: only when you call `exochem sensitivity` yourself. (default: false)
+  run_after: false
+  # Species whose abundance is analysed (name as in the species list). (default: CS2)
+  species: CS2
+  # Pressure level [Pa] where the mixing ratio is measured (interpolated in log pressure); 100 Pa = 1 mbar, 10 Pa = 0.1 mbar. (default: 100)
+  pressure_pa: 100.0
+  # Number of most sensitive reactions to report (ranked by |S|, S = d ln[species] / d ln k, the normalized sensitivity coefficient). (default: 10)
+  top: 10
+  # true: re-run the candidate reactions to steady state with the rate coefficient multiplied by `factor`, starting from the baseline,
+  # and rank by S = ln(X_perturbed/X_base)/ln(factor) (as in the paper). false: rank by the fast local (adjoint) derivative only. (default: false)
+  verify: true
+  # Perturbation factor of the verification runs: 0.1 divides the rate coefficient by 10. (default: 0.1)
+  factor: 0.1
+  # With verify: number of reactions (the most sensitive by the local adjoint ranking) that are re-run; the top reactions are then picked from these.
+  # A large perturbation can matter for a reaction the local ranking puts lower, so use more candidates than `top`. One steady-state run each. (default: 30)
+  candidates: 30
+  # Number of verification runs executed in parallel (separate processes). (default: 1)
+  jobs: 1
+
+pathways:
+  # Species whose formation pathways are traced (name as in the species list). (default: CS2)
+  species: CS2
+  # Pressure level [Pa] at which the reaction rates are taken (interpolated in log pressure between the two nearest layers); 100 Pa = 1 mbar. (default: 100)
+  pressure_pa: 100.0
+  # true: use rates integrated over the whole column [cm-2 s-1] instead of one pressure level. (default: false)
+  column: false
+  # Element symbols to follow, e.g. [C, S] for CS2. Only reactants that contain at least one of them are traced; the arrows are coloured by
+  # the element they carry (C only, S only, or both). One element gives one chain per branch (S + CS -> CS2 continues through CS for carbon).
+  # Empty: every reactant is traced. (default: none)
+  follow: []
+  # Maximum number of steps traced back from the target species. (default: 6)
+  depth: 6
+  # Flow diagram: every traced species shows its this-many largest source reactions and largest sink reactions; the table below the figure lists exactly these. The text output keeps every traced reaction. (default: 3)
+  top_edges: 3
+  # Flow diagram: leave out an arrow when it is below this fraction of both the production of the species it makes and the loss of the species it removes (declutters negligible reactions). (default: 0.01)
+  min_share: 0.01
+
+spectrum:
+  # Spectra to calculate with PLATON: transit (transmission spectrum), eclipse (emission, secondary-eclipse depth), or both.
+  # Run with: exochem spectrum config.yaml (after the model has finished). Results: Spectrum_<kind>.dat and plots/spectrum.png in out_dir. (default: transit)
+  kinds: [transit]
+  # Radius of the star [solar radii]. Required for the spectrum. (default: 0)
+  star_radius_rsun: 0.0
+  # Effective temperature of the star [K]. Required for the spectrum. (default: 0)
+  t_star: 0.0
+  # Python interpreter of the environment where PLATON is installed (PLATON is GPL-3.0 and is only called, not included),
+  # e.g. ~/miniforge3/envs/platon/bin/python. Empty = the Python that runs exochem, which then needs PLATON itself. (default: none)
+  platon_python: ~/miniforge3/envs/platon/bin/python
+  # CSV file of a measured transmission spectrum to compare with, with the columns wavelength [um], wavelength_error [um, half the bin width], rp^2 (transit depth) and rp^2_error. The model is computed in exactly these wavelength bins. Results: Spectrum_compare.dat and plots/spectrum_compare.png. (default: none)
+  observation: ''
+  # Molecules to switch off one at a time, e.g. [CO2, CH4, H2O], to show how much each contributes to the spectrum (drawn as extra curves). (default: none)
+  remove: []

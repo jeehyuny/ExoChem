@@ -1,0 +1,259 @@
+"""Assembles a complete ExoChem model from a :class:`~exochem.config.Config`."""
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass
+from types import SimpleNamespace
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from .chemistry.kinetics import Kinetics, Layout
+from .chemistry.assemble import assemble, read_species_rows
+from .chemistry.network import build_network_assembled, parse_reaction_label
+from .config import Config
+from .constants import AMU, KBOLTZMANN
+from .io import tables
+from .physics import atmosphere as A
+from .physics.transport import build_transport
+
+
+@dataclass
+class State:
+    """Number densities [cm-3], each ``(nlayer, n_class)``."""
+    y: np.ndarray   # solved species
+    c: np.ndarray   # constant species
+    f: np.ndarray   # photochemical-equilibrium species
+
+
+class _ScaledPhotolysis:
+    """Photolysis calculator whose rate coefficients are multiplied by fixed factors (sensitivity runs)."""
+
+    def __init__(self, photo, scale):
+        self._photo, self._scale = photo, np.asarray(scale)
+
+    def __getattr__(self, name):
+        return getattr(self._photo, name)
+
+    def rates(self, xx):
+        return jnp.asarray(self._photo.rates(xx)) * self._scale[None, :]
+
+
+class Model:
+    def __init__(self, cfg: Config, rate_scale: dict | None = None):
+        """``rate_scale`` maps reaction labels (``"G209"``, ``"P52"``) to factors that multiply the rate
+        coefficient (forward and reverse together for thermal reactions); used by the sensitivity analysis."""
+        self.cfg = cfg
+        from .chemistry.specieslist import ensure_species_list
+        species_file, graphs = ensure_species_list(cfg)        # written from the mechanism files unless one is given
+        self.species = sp = tables.load_species(species_file)
+        nsp = int(sp.std.max())
+        self.nsp = nsp
+        self.atm = atm = A.build_atmosphere(cfg)
+        nl = atm.nlayer
+
+        # ---- species bookkeeping ------------------------------------
+        ix, ic, iff = sp.select("X", "A"), sp.select("C"), sp.select("F")
+        if sp.select("A"):
+            raise NotImplementedError(
+                "aerosol ('A') species need sedimentation/condensation terms that are not ported yet")
+        self.ix, self.ic, self.if_ = ix, ic, iff
+        self.std_x = sp.std[ix]
+        self.names_x = np.array([sp.name[i] for i in ix])
+        self.mass_x = sp.mass[ix].astype(float)
+        self.nx = len(ix)
+        self.fixed = sp.lower_type[ix] == 1
+        water_x = int(np.where(self.names_x == "H2O")[0][0]) if (self.names_x == "H2O").any() else -1
+        self.layout = Layout(
+            nsp=nsp,
+            xcols=self.std_x - 1,
+            ccols=sp.std[ic] - 1,
+            fcols=sp.std[iff] - 1,
+            water_x=water_x,
+        )
+
+        # ---- thermodynamics, reactions --------------------------------
+        pth = cfg.paths
+        if not (pth.rmg_yaml or pth.manual_yaml):
+            raise ValueError("no reaction mechanism: set paths.rmg_yaml (and, if you have one, paths.manual_yaml)")
+        asm = assemble(read_species_rows(species_file), cfg.path(pth.rmg_yaml),
+                       cfg.path(pth.rmg_species), cfg.path(pth.manual_yaml), cfg.path(pth.manual_species),
+                       cfg.path(pth.photolysis_dir), graphs=graphs)
+        if asm.report["no thermo"]:
+            warnings.warn("no thermodynamic data for " + ", ".join(asm.report["no thermo"])
+                          + ": reactions of these species have no reverse rate")
+        for w in asm.report["name/graph warnings"]:
+            warnings.warn(w)
+        self.assembly = asm
+        self.photo_table = SimpleNamespace(P=asm.photolysis_table())
+        collision = None
+        if cfg.chemistry.collision_limit:
+            from .collision_check import transport_for
+            transport, _ = transport_for(cfg, asm)
+            if transport:
+                collision = (transport, float(atm.tl.min()), float(atm.tl.max()))
+            else:
+                warnings.warn("the collision-limit treatment is on but there is no transport data "
+                              "(set paths.rmg_transport / manual_transport); rates are used as given")
+        self.network = build_network_assembled(asm, atm.tl, atm.pl, atm.MM, nsp,
+                                               threebody=cfg.chemistry.threebody, collision=collision)
+        if collision is not None:
+            n = sum(1 for c in self.network.collision_log if c.case != 3)
+            warnings.warn(f"collision limit: {n} reaction directions were brought under the collision rate "
+                          "(exochem check-collisions lists them)")
+        self.photo_scale = np.ones(self.network.n_photo)
+        for label, factor in (rate_scale or {}).items():
+            self._scale_reaction(label, float(factor))
+        self.kinetics = Kinetics(self.network, self.layout)
+
+        # ---- per-layer auxiliary data ---------------------------------
+        if cfg.transport.rain_factor > 0:
+            raise NotImplementedError("rainout needs a Henry's-law table keyed by species name, which is not ported; "
+                                      "set transport.rain_factor to 0 (or give paths.species_list)")
+        self.rain = jnp.asarray(A.rainout_rates(cfg, atm, nsp))
+        t = cfg.transport
+        mass_amu = AMU
+        self.tcond = jnp.asarray(
+            9.0 * mass_amu / 1e3 * np.sqrt(8.0 * KBOLTZMANN * atm.tl / np.pi / 18.0 / mass_amu)
+            / t.aerosol_size * 1e6)
+        self.nsat = jnp.asarray(A.water_saturation(atm, t.saturation_reduction))
+        self.KE = A.eddy_diffusion(cfg, atm)
+        self.J = jnp.zeros((nl, self.network.n_photo))
+        self.mmw = None
+        self.transport = None
+
+    # ------------------------------------------------------------------
+    def full_density(self, st: State) -> np.ndarray:
+        """All species on the standard ``(nlayer, nsp)`` table (zeros for species not modelled)."""
+        xx = np.zeros((self.atm.nlayer, self.nsp))
+        xx[:, self.layout.xcols] = np.asarray(st.y)
+        xx[:, self.layout.ccols] = np.asarray(st.c)
+        xx[:, self.layout.fcols] = np.asarray(st.f)
+        return xx
+
+    def column_names(self) -> list:
+        """Name of each column of :meth:`full_density` (the column number where no species sits there)."""
+        sp = self.species
+        by_std = {int(st): n for n, st in zip(sp.name, sp.std)}
+        return [by_std.get(i, str(i)) for i in range(1, self.nsp + 1)]
+
+    def _scale_reaction(self, label: str, factor: float) -> None:
+        kind, n = parse_reaction_label(label)
+        net = self.network
+        if kind == "P":
+            hit = np.where(net.p_std == n)[0]
+            self.photo_scale[hit] *= factor
+        else:
+            hit = np.array([i for i, (k, s) in enumerate(zip(net.kind, net.std)) if k == kind and s == n], int)
+            net.kf[:, hit] *= factor
+            net.kr[:, hit] *= factor
+        if hit.size == 0:
+            raise ValueError(f"reaction {label} is not part of this model's reaction list")
+
+    def photolysis(self, cache_dir=None):
+        """Radiative-transfer / photolysis-rate calculator bound to this model."""
+        from .physics.radiation import Photolysis
+        photo = Photolysis(self.cfg, self.atm, self.species, self.photo_table, self.network.p_std, self.nsp, cache_dir)
+        return _ScaledPhotolysis(photo, self.photo_scale) if np.any(self.photo_scale != 1.0) else photo
+
+    # ------------------------------------------------------------------
+    def update_transport(self, st: State) -> None:
+        """Rebuild everything that depends on the bulk composition of ``st``.
+
+        That is the mean molecular weight (number-weighted mass of every modelled
+        species, helium included), the H/H2 diffusion constants (bath-gas mixture),
+        and from them the molecular diffusion, escape and transport matrix.
+        """
+        sp = self.species
+        n = np.concatenate([np.asarray(st.y), np.asarray(st.c), np.asarray(st.f)], axis=1)
+        mass = np.concatenate([sp.mass[self.ix], sp.mass[self.ic], sp.mass[self.if_]]).astype(float)
+        names = np.array([sp.name[i] for i in (*self.ix, *self.ic, *self.if_)])
+        self.mmw = A.mean_molecular_mass(n, mass)
+        bath = A.bath_gas_fractions(n, names)
+        DM, dl = A.molecular_diffusion(self.cfg, self.atm, self.names_x, self.mass_x, self.mmw, bath)
+        self.vesc = A.escape_velocity(self.cfg, self.atm, DM, self.std_x, self.names_x, self.mass_x, self.mmw, self.nsp)
+        sp, ix = self.species, self.ix
+        self.transport = build_transport(
+            self.atm, self.KE, DM, dl, self.vesc[self.std_x - 1],
+            sp.dep_vel[ix], sp.upper_flux[ix], sp.lower_flux[ix])
+        T = self.transport
+        self._tr = tuple(jnp.asarray(a) for a in (T.lower, T.diag, T.upper, T.source))
+        self._fix_idx = jnp.asarray(np.where(self.fixed)[0])
+
+    # ------------------------------------------------------------------
+    def _from_species_list(self) -> State:
+        """IMODE 1: the 'Initial Mixing Ratio' column of the species list, the same at every layer.
+
+        Species with a fixed lower boundary (lower type 1) start from their boundary mixing
+        ratio at the bottom layer, as in the C code.
+        """
+        sp, MM = self.species, self.atm.MM[:, None]
+        y = MM * sp.mix[self.ix][None, :]
+        fix = self.fixed
+        y[0, fix] = sp.lower_flux[self.ix][fix] * MM[0, 0]
+        return State(y=y, c=MM * sp.mix[self.ic][None, :], f=MM * sp.mix[self.if_][None, :])
+
+    # ------------------------------------------------------------------
+    def initial_state(self) -> State:
+        cfg, atm = self.cfg, self.atm
+        imode = cfg.solver.imode
+        if imode == 2:
+            rf = cfg.path(cfg.paths.restart_file) if cfg.paths.restart_file else cfg.concentration_file
+            cf = tables.read_concentration(rf)
+            imp_mm = cf.P / KBOLTZMANN / cf.T * 1e-6           # file's own total density
+            xx = cf.n / imp_mm[:, None] * atm.MM[:, None]      # rescale mixing ratios to this grid
+            st = State(y=xx[:, self.layout.xcols], c=xx[:, self.layout.ccols], f=xx[:, self.layout.fcols])
+        elif imode == 0:
+            from .equilibrium import equilibrium_state
+            st = equilibrium_state(self)
+        elif imode == 1:
+            st = self._from_species_list()
+        else:
+            raise ValueError(f"IMODE {imode} not supported (0: equilibrium, 1: species list, 2: restart file)")
+        self._warn_if_no_helium(st)
+        self.update_transport(st)
+        return st
+
+    def _warn_if_no_helium(self, st: State) -> None:
+        sp = self.species
+        for kind, arr in (("X", st.y), ("C", st.c), ("F", st.f)):
+            for j, i in enumerate({"X": self.ix, "C": self.ic, "F": self.if_}[kind]):
+                if sp.name[i] == "He" and not np.asarray(arr)[:, j].any():
+                    warnings.warn("He is in the species list but its initial abundance is zero everywhere; "
+                                  "the model gas will contain no helium (set its initial mixing ratio).")
+
+    # ------------------------------------------------------------------
+    def rhs(self, st: State, J=None) -> jnp.ndarray:
+        J = self.J if J is None else J
+        low, dia, upp, src = self._tr
+        y = jnp.asarray(st.y)
+        chem = self.kinetics.source(y, jnp.asarray(st.c), jnp.asarray(st.f), J, self.rain, self.tcond, self.nsat)
+        return self._apply(chem, y, low, dia, upp, src)
+
+    def _apply(self, chem, y, low, dia, upp, src):
+        z = jnp.zeros((1, y.shape[1]))
+        prev = jnp.concatenate([z, y[:-1]])
+        nxt = jnp.concatenate([y[1:], z])
+        f = chem + low * prev + dia * y + upp * nxt + src
+        return f.at[0, self._fix_idx].set(0.0)
+
+    def rhs_and_jacobian(self, st: State, J=None):
+        """Return ``f`` and the block-tridiagonal Jacobian ``(D, L, U)``."""
+        J = self.J if J is None else J
+        low, dia, upp, _ = self._tr
+        y = jnp.asarray(st.y)
+        chem, jac = self.kinetics.source_and_jacobian(
+            y, jnp.asarray(st.c), jnp.asarray(st.f), J, self.rain, self.tcond, self.nsat)
+        f = self._apply(chem, y, low, dia, upp, self._tr[3])
+        D, L, U = self._assemble(jac, low, dia, upp)
+        return f, D, L, U
+
+    def _assemble(self, jac, low, dia, upp):
+        idx = self._fix_idx
+        D = jac + jax.vmap(jnp.diag)(dia)
+        # lower-boundary species with fixed mixing ratio are frozen
+        D = D.at[0, idx, :].set(0.0).at[0, :, idx].set(0.0)
+        upp = upp.at[0, idx].set(0.0)
+        low = low.at[1, idx].set(0.0)
+        return D, jax.vmap(jnp.diag)(low), jax.vmap(jnp.diag)(upp)

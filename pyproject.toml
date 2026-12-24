@@ -1,0 +1,27 @@
+[project]
+name = "exochem"
+version = "0.0.1"
+description = "Photochemical kinetics and transport for planetary atmospheres, with sensitivity and pathway analysis"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "pyyaml", "jax", "matplotlib"]
+license = {text = "GPL-3.0"}
+classifiers = ["License :: OSI Approved :: GNU General Public License v3 (GPLv3)"]
+readme = "README.md"
+authors = [{name = "Jeehyun Yang"}]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+exochem = "exochem.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["exochem*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,174 @@
+# Test fixture.  The thermodynamic numbers below are SYNTHETIC (smooth made-up polynomials) and are
+# only meant to exercise the reader; they are not data for any real species.
+units: {length: cm, time: s, quantity: mol, activation-energy: kcal/mol}
+
+phases:
+- name: gas
+  thermo: ideal-gas
+  elements: [H, O, N, C, Ar]
+  species: [H, H2, O, O2, OH, HO2, H2O2, H2O, NO, N2, CH3, CH4, C2H6, Ar]
+  kinetics: gas
+  reactions: [gas-reactions]
+  state: {T: 300.0, P: 1 atm}
+
+species:
+- name: H
+  composition: {H: 1}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.0000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, 2.5474000000e+04, 4.0000000000e+00]
+    - [3.1548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, 2.5403743333e+04, 3.1072961495e+00]
+- name: H2
+  composition: {H: 2}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.1000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -9.5000000000e+02, 4.5000000000e+00]
+    - [3.2548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -1.0202566667e+03, 3.6072961495e+00]
+- name: O
+  composition: {O: 1}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.2000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, 2.9230000000e+04, 5.0000000000e+00]
+    - [3.3548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, 2.9159743333e+04, 4.1072961495e+00]
+- name: O2
+  composition: {O: 2}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.3000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -1.0000000000e+03, 5.5000000000e+00]
+    - [3.4548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -1.0702566667e+03, 4.6072961495e+00]
+- name: OH
+  composition: {O: 1, H: 1}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.4000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, 3.6000000000e+03, 6.0000000000e+00]
+    - [3.5548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, 3.5297433333e+03, 5.1072961495e+00]
+- name: HO2
+  composition: {H: 1, O: 2}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.5000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, 2.0000000000e+02, 6.5000000000e+00]
+    - [3.6548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, 1.2974333333e+02, 5.6072961495e+00]
+- name: H2O2
+  composition: {H: 2, O: 2}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.6000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -1.7700000000e+04, 7.0000000000e+00]
+    - [3.7548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -1.7770256667e+04, 6.1072961495e+00]
+- name: H2O
+  composition: {H: 2, O: 1}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.7000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -3.0290000000e+04, 7.5000000000e+00]
+    - [3.8548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -3.0360256667e+04, 6.6072961495e+00]
+- name: NO
+  composition: {N: 1, O: 1}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.8000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, 9.9000000000e+03, 8.0000000000e+00]
+    - [3.9548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, 9.8297433333e+03, 7.1072961495e+00]
+- name: N2
+  composition: {N: 2}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [3.9000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -1.0500000000e+03, 8.5000000000e+00]
+    - [4.0548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -1.1202566667e+03, 7.6072961495e+00]
+- name: CH3
+  composition: {C: 1, H: 3}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [4.0000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, 1.6400000000e+04, 9.0000000000e+00]
+    - [4.1548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, 1.6329743333e+04, 8.1072961495e+00]
+- name: CH4
+  composition: {C: 1, H: 4}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [4.1000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -9.9900000000e+03, 9.5000000000e+00]
+    - [4.2548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -1.0060256667e+04, 8.6072961495e+00]
+- name: C2H6
+  composition: {C: 2, H: 6}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [4.2000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -1.1200000000e+04, 1.0000000000e+01]
+    - [4.3548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -1.1270256667e+04, 9.1072961495e+00]
+- name: Ar
+  composition: {Ar: 1}
+  thermo:
+    model: NASA7
+    temperature-ranges: [200.0, 1000.0, 3500.0]
+    data:
+    - [4.3000000000e+00, 1.0000000000e-03, -2.0000000000e-07, 2.0000000000e-11, -1.0000000000e-15, -7.4500000000e+02, 1.0500000000e+01]
+    - [4.4548000000e+00, 8.0000000000e-04, -1.5000000000e-07, 1.5000000000e-11, -8.0000000000e-16, -8.1525666667e+02, 9.6072961495e+00]
+
+gas-reactions:
+- equation: H + O2 <=> OH + O  # 1 elementary
+  rate-constant: {A: 3.5e+16, b: -0.7, Ea: 17.0}
+- equation: OH + HO2 <=> H2O + O2  # 2 duplicate pair
+  duplicate: true
+  rate-constant: {A: 1.45e+13, b: 0.0, Ea: -0.5}
+- equation: OH + HO2 <=> H2O + O2  # 3
+  duplicate: true
+  rate-constant: {A: 5.0e+15, b: 0.0, Ea: 17.33}
+- equation: H + H + M <=> H2 + M  # 4 three-body
+  type: three-body
+  rate-constant: {A: 1.0e+18, b: -1.0, Ea: 0.0}
+  efficiencies: {H2: 0.0, H2O: 6.5, Ar: 0.63}
+- equation: CH3 + CH3 (+M) <=> C2H6 (+M)  # 5 Troe falloff
+  type: falloff
+  low-P-rate-constant: {A: 3.4e+41, b: -7.03, Ea: 2.762}
+  high-P-rate-constant: {A: 6.77e+16, b: -1.18, Ea: 0.654}
+  Troe: {A: 0.619, T3: 73.2, T1: 1180.0, T2: 1.0e+04}
+  efficiencies: {CH4: 2.0, Ar: 0.7, C2H6: 3.0, H2O: 6.0}
+- equation: H + O2 (+M) <=> HO2 (+M)  # 6 Lindemann falloff
+  type: falloff
+  low-P-rate-constant: {A: 6.02e+14, b: 0.0, Ea: 3.0}
+  high-P-rate-constant: {A: 1.8e+10, b: 0.0, Ea: 2.385}
+- equation: HO2 + HO2 <=> O2 + H2O2  # 7 PLOG with a repeated pressure
+  type: pressure-dependent-Arrhenius
+  rate-constants:
+  - {P: 0.01 atm, A: 1.0e+11, b: 0.3, Ea: 4.0}
+  - {P: 1.0 atm, A: 3.0e+11, b: 0.2, Ea: 5.0}
+  - {P: 1.0 atm, A: 1.0e+10, b: 0.5, Ea: 3.0}
+  - {P: 100.0 atm, A: 8.0e+12, b: 0.0, Ea: 9.0}
+- equation: H + CH3 <=> CH4  # 8 Chebyshev
+  type: Chebyshev
+  temperature-range: [300.0, 2000.0]
+  pressure-range: [0.01 atm, 100 atm]
+  data:
+  - [8.0, 0.3]
+  - [0.8, -0.1]
+  - [-0.1, 0.02]
+- equation: H2O2 => OH + OH  # 9 irreversible
+  rate-constant: {A: 2.0e+12, b: 0.0, Ea: 40.0}
+- equation: N2 + O2 <=> 2 NO  # 10 stoichiometric coefficient, species called NO
+  rate-constant: {A: 1.8e+14, b: 0.0, Ea: 76.0}
+- equation: H2O2 (+M) <=> 2 OH (+M)  # 11 unimolecular falloff
+  type: falloff
+  low-P-rate-constant: {A: 2.5e+17, b: 0.0, Ea: 42.0}
+  high-P-rate-constant: {A: 3.0e+14, b: 0.0, Ea: 48.0}
+  Troe: {A: 0.5, T3: 1.0e-30, T1: 1.0e+30}

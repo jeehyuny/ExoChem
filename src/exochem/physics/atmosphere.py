@@ -1,0 +1,183 @@
+"""Atmospheric structure and the transport coefficients derived from it.
+
+Conventions (match the C code, translated to 0-based arrays):
+
+* ``zbin`` layers.  Layer ``k`` (0-based) spans edges ``k`` and ``k+1``.
+* Edge arrays (``z``, ``T``, ``P``, ``MMZ``) have ``zbin+1`` entries.
+* Layer arrays (``zl``, ``tl``, ``pl``, ``MM``, ...) have ``zbin`` entries.
+* ``KE[k]``, ``DM[k]``, ``dl[k]`` belong to the *upper edge* of layer ``k``
+  (the C arrays ``KE[i]``, ``DM[i][j]`` with ``i = k+1``).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..config import Config
+from ..constants import AMU, GRAVITY, KBOLTZMANN, NAVOGADRO, PI, R_GAS
+from ..io.tables import SpeciesTable, load_henry, load_tp
+
+
+@dataclass
+class Atmosphere:
+    z: np.ndarray        # edge altitude [km]
+    T: np.ndarray        # edge temperature [K]
+    P: np.ndarray        # edge pressure [Pa]
+    zl: np.ndarray
+    tl: np.ndarray
+    pl: np.ndarray
+    MM: np.ndarray       # layer number density [cm-3]
+    MMZ: np.ndarray      # edge number density [cm-3]
+    thickl: float        # layer thickness [cm]
+    gravity: float       # surface gravity [m/s2]
+
+    @property
+    def nlayer(self) -> int:
+        return self.zl.size
+
+
+def build_atmosphere(cfg: Config) -> Atmosphere:
+    g = cfg.grid
+    if cfg.tp_profile.source != "native":                  # tp_profile.source: picaso -> make tp.dat from the PICASO file
+        from ..tpprofile import ensure_tp
+        ensure_tp(cfg)
+    h, logp, temp = load_tp(cfg.out_dir / "tp.dat")
+    zmin, zmax = h[0], h[-1]
+    zbin = g.zbin or h.size - 1                 # default: the tp.dat rows are the layer edges
+    z = zmin + np.arange(zbin + 1) * (zmax - zmin) / zbin
+    T = np.interp(z, h, temp)
+    P = 10.0 ** np.interp(z, h, logp)          # tp.dat holds log10(P/Pa)
+    zl = 0.5 * (z[1:] + z[:-1])
+    tl = 0.5 * (T[1:] + T[:-1])
+    pl = np.sqrt(P[1:] * P[:-1])
+    ga = GRAVITY * cfg.planet.mass_kg / cfg.planet.radius_m**2
+    return Atmosphere(
+        z=z, T=T, P=P, zl=zl, tl=tl, pl=pl,
+        MM=pl / KBOLTZMANN / tl * 1e-6,
+        MMZ=P / KBOLTZMANN / T * 1e-6,
+        thickl=(zmax - zmin) / zbin * 1e5,
+        gravity=ga,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Eddy and molecular diffusion
+# ---------------------------------------------------------------------------
+def kzz_at(cfg: Config, z: np.ndarray) -> np.ndarray:
+    """K_zz [cm2/s] at altitudes ``z`` [km]: the uniform ``transport.kzz`` or the profile in ``transport.kzz_file``."""
+    t = cfg.transport
+    if not t.kzz_file:
+        return np.full(np.shape(z), t.kzz, float)
+    a = np.loadtxt(cfg.path(t.kzz_file), ndmin=2)
+    if a.shape[1] < 2 or np.any(np.diff(a[:, 0]) <= 0):
+        raise ValueError(f"{t.kzz_file}: expected two columns (altitude [km], Kzz [cm2/s]) with increasing altitude")
+    return np.interp(z, a[:, 0], a[:, 1])
+
+
+def max_kzz(cfg: Config, atm: Atmosphere) -> float:
+    return float(kzz_at(cfg, atm.z[1:]).max())
+
+
+def eddy_diffusion(cfg: Config, atm: Atmosphere) -> np.ndarray:
+    """K_zz at upper edges, converted to the solver unit [cm-3 s-1 per layer**2]."""
+    return kzz_at(cfg, atm.z[1:]) / atm.thickl**2 * atm.MMZ[1:]
+
+
+# H and H2 diffusion in a background gas: (coef_H, coef_H2, exp_H, exp_H2).
+# The gas of each layer is split into three groups and the groups are combined with
+# Blanc's law, 1/D = sum_g x_g / D_g.
+_HH2_DIFFUSION = (
+    (8.16, 4.08, 0.728, 0.728),   # H2-like: H2, He, H (Hu et al. 2012)
+    (3.87, 2.15, 0.750, 0.750),   # CO2
+    (4.37, 2.80, 0.698, 0.740),   # N2-like: everything else (N2, CO, H2O, CH4, ...)
+)
+_H2_LIKE, _CO2 = ("H2", "He", "H"), ("CO2",)
+
+
+def bath_gas_fractions(n: np.ndarray, names) -> np.ndarray:
+    """Number fractions ``(nlayer, 3)`` of the H2-like, CO2 and N2-like groups.
+
+    ``n`` is ``(nlayer, nspecies)`` with ``names`` the species name of each column.
+    """
+    names = np.asarray(names)
+    total = n.sum(axis=1)
+    h2 = n[:, np.isin(names, _H2_LIKE)].sum(axis=1)
+    co2 = n[:, np.isin(names, _CO2)].sum(axis=1)
+    return np.stack([h2, co2, total - h2 - co2], axis=1) / total[:, None]
+
+
+def mean_molecular_mass(n: np.ndarray, mass: np.ndarray) -> np.ndarray:
+    """Mean molecular mass [AMU] of the modelled gas; ``n`` is (nlayer, nspecies)."""
+    return (n * mass).sum(axis=1) / n.sum(axis=1)
+
+
+def molecular_diffusion(cfg: Config, atm: Atmosphere, names_X, mass_X, mmw, bath):
+    """Return ``DM`` and ``dl`` with shape ``(nlayer, nx)``.
+
+    ``DM`` is the molecular diffusion coefficient and ``dl`` the gravitational +
+    thermal-diffusion (advective) coefficient, both in units of s-1, evaluated
+    at the upper edge of each layer.
+    """
+    T = atm.T[1:, None]
+    dT = (atm.T[1:] - atm.T[:-1])[:, None]
+    mm = mmw[:, None]
+    m = mass_X[None, :]
+    thick = atm.thickl
+    # Blanc's law over the bath-gas groups (``bath``: nlayer x 3 number fractions)
+    inv_H = sum(bath[:, g:g + 1] / (c[0] * 1e17 * T**c[2]) for g, c in enumerate(_HH2_DIFFUSION))
+    inv_H2 = sum(bath[:, g:g + 1] / (c[1] * 1e17 * T**c[3]) for g, c in enumerate(_HH2_DIFFUSION))
+    D_H, D_H2 = 1.0 / inv_H / thick**2, 1.0 / inv_H2 / thick**2
+
+    DM = 1.52e18 * np.sqrt(1.0 / m + 1.0 / mm) * np.sqrt(T) / thick**2
+    alpha = np.full_like(DM, 0.25)                     # thermal diffusion factor
+    isH, isH2 = (np.asarray(names_X) == "H")[None, :], (np.asarray(names_X) == "H2")[None, :]
+    DM = np.where(isH, D_H, DM)
+    DM = np.where(isH2, D_H2, DM)
+    alpha = np.where(isH | isH2, 0.38, alpha)
+    dl = DM / 2.0 * ((mm - m) * AMU * atm.gravity * thick * 1e-2 / KBOLTZMANN / T + alpha / T * dT)
+    return DM, dl
+
+
+def escape_velocity(cfg: Config, atm: Atmosphere, DM, std_X, names_X, mass_X, mmw, nsp):
+    """Diffusion-limited escape frequency [s-1] per species column."""
+    v = DM[-1] / atm.MMZ[-1] * atm.thickl * (mmw[-1] - mass_X) * AMU * atm.gravity * 1e-2 / KBOLTZMANN / atm.T[-1]
+    v = np.maximum(v, 0.0)
+    vesc = np.zeros(nsp)
+    vesc[std_X - 1] = v
+    vesc[std_X[np.asarray(names_X) == "H2"] - 1] *= cfg.transport.mdiff_h2_f
+    return vesc
+
+
+def rainout_rates(cfg: Config, atm: Atmosphere, nsp: int) -> np.ndarray:
+    """Wet-deposition rate per layer & species; multiply by n(H2O) for a true rate."""
+    rf = cfg.transport.rain_factor
+    if rf == 0.0:
+        return np.zeros((atm.nlayer, nsp))
+    H, HT = load_henry(cfg.path(cfg.paths.henry_file), nsp)
+    tl = atm.tl[:, None]
+    with np.errstate(divide="ignore"):
+        heff = H[None, :] * np.exp(HT[None, :] * (1 / tl - 1 / 298.15))
+        inv = np.where(heff > 0, 1.0 / (heff * 82.05746 * tl), np.inf)
+    return 2e-6 / 55.0 / NAVOGADRO / (cfg.transport.cloud_density * 1e-9 + inv) * rf
+
+
+def water_saturation(atm: Atmosphere, reduction: float = 1.0):
+    """H2O saturation density [cm-3] (saturation vapour pressure over liquid water above
+    273.16 K, over ice below).
+
+    Sources (checked 2026-12):
+    * over ice: Murphy & Koop (2005), Q. J. R. Meteorol. Soc. 131, 1539, doi:10.1256/qj.04.94.
+    * over liquid: a Richards (1971)-type fit, J. Phys. D 4, 876, doi:10.1088/0022-3727/4/6/520.
+      The published coefficients are 13.3185, -1.9760, -0.6445, -0.1299 with 1 - 373.16/T;
+      this code carries 1.97, 0.1229 and 373.15, inherited from EPACRIS. The two differ by
+      at most 0.15% between 273 and 450 K, so the values were left unchanged. The
+      condensation sink that uses this density comes from EPACRIS; its original reference
+      is not known.
+    """
+    tl = atm.tl
+    a = 1 - 373.15 / tl
+    over_water = 101325 * np.exp(13.3185 * a - 1.97 * a**2 - 0.6445 * a**3 - 0.1229 * a**4)
+    over_ice = np.exp(9.550426 - 5723.265 / tl + 3.53068 * np.log(tl) - 0.00728332 * tl)
+    ps = np.where(tl < 273.16, over_ice, over_water)
+    return ps / KBOLTZMANN / tl * 1e-6 * reduction
