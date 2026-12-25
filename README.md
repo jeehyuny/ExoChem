@@ -10,6 +10,8 @@ sensitivity and pathway analysis automatically.  See [PROVENANCE.md](PROVENANCE.
 
 Copyright (C) 2026 Jeehyun Yang.  Licence: GNU General Public License v3.0 ([LICENSE](LICENSE)).
 
+**New here? Read the [guide](docs/guide.md):** one page from installation to results.
+
 ## How a model is defined
 
 A model is built from three kinds of files, and nothing else is hand-numbered:
@@ -28,7 +30,7 @@ thermochemical equilibrium.  Reactions are labelled by their source and position
 
 Reactions that exceed the gas-kinetic collision limit are corrected by default (`chemistry.collision_limit`);
 `exochem check-collisions` reports them.  The mechanism details are in
-[docs/spec/02-mechanism-yaml.md](docs/spec/02-mechanism-yaml.md).
+[the guide](docs/guide.md).
 
 ## Installation
 

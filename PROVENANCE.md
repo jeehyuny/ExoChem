@@ -32,7 +32,7 @@ An AI assistant (Claude) was used to assist in writing the port, testing and rev
 * Added `chemistry/mechanism.py`, a reader for RMG/Cantera-format mechanism YAML (species, NASA7/9 thermodynamics,
   Arrhenius, three-body, falloff, PLOG and Chebyshev reactions, detailed-balance reverse rates), written for this
   project from the public Cantera YAML format description and its published rate expressions. Specification:
-  `docs/spec/02-mechanism-yaml.md`. Reaction mechanisms are built from the RMG YAML, a manual YAML and the photolysis files (in-house).
+  `docs/guide.md`. Reaction mechanisms are built from the RMG YAML, a manual YAML and the photolysis files (in-house).
 * **ExoChem** calculates Gibbs free energies directly from the NASA7/9 polynomials (C_p, H and S). The previous
   **EPACRIS** needed them relative to the C, H, O, N and S reference states, and therefore a molecular table.
 * Validation: **Cantera** 3.2.0 was run only as a black box (installed in a scratch environment, not part of this
