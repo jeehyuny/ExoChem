@@ -167,6 +167,15 @@ def main(argv=None) -> int:
         cfg.solver.imode = a.imode
     if a.out:
         cfg.paths.out_dir = a.out
+    if a.no_write:
+        return _run(cfg, a)
+    from .io.runlog import run_log
+    with run_log(cfg.out_dir / "run.log"):
+        return _run(cfg, a)
+
+
+def _run(cfg: Config, a) -> int:
+    """The ``run`` command."""
     from .driver import run_config
     _, res, _ = run_config(cfg, nmax=a.nmax, write=not a.no_write)
     if cfg.sensitivity.run_after:

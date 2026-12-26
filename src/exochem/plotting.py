@@ -57,7 +57,7 @@ GROUPS = {
         names=["N", "NH", "NH2", "N2H2", "N2H4", "NO", "HNO", "HCN", "CH3NH2", "NH2O"],
         xlim=(1e-14, 1), ylim=(1e-1, 1e7), unit=_PA),
     "sulfur": dict(
-        names=["S", "S2", "SH", "SO", "SO2", "H2CS", "CS2", "CH3S", "CH3SH", "HSSH", "H2S", "HCS", "CS"],
+        names=["S", "S2", "S3", "S4", "S8", "SH", "SO", "SO2", "H2CS", "CS2", "CH3S", "CH3SH", "HSSH", "H2S", "HCS", "CS"],
         xlim=(1e-14, 1), ylim=(1e-1, 1e7), unit=_PA),
     "radicals": dict(
         names=["H", "C", "CH", "CH2", "CH2(S)", "CH3", "C2", "C2H", "C2H3", "C2H5", "CS"],

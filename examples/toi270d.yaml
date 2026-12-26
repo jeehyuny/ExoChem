@@ -15,6 +15,9 @@ planet:
   # insolation: 3.75173     (in S_earth (1361 W/m2); the same orbit)
   # Stellar spectrum file (wavelength [nm], flux at 1 AU), relative to paths.data_root. (default: Library/Star/gj436.txt)
   star_spectrum: Library/Star/gj644.txt
+  # true: the same face always points to the star (full dayside flux drives photolysis); false: the planet rotates,
+  # so the flux is halved to average over day and night. (default: true)
+  tidelock: true
 
 paths:
   # Directory holding Library/ and Condition/; every relative path below is relative to it. (default: .)

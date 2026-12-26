@@ -181,6 +181,7 @@ All in the output folder.
 | `ChemicalRate.dat`, `ChemicalRate0.dat` | net rate of every reaction in every layer, final and initial [cm-3 s-1] |
 | `Photorate.dat` | photolysis rate coefficients at the top layer [s-1] |
 | `Evolution.dat` | column densities of the species in `evolution.species` against time |
+| `run.log` | a copy of everything the run printed, including warnings and any error (written automatically) |
 | `Convergence.dat`, `ConvergenceSpecies.dat` | progress of the solver and the species that limit it; `Convergence.dat` ends with whether the run converged and the wall time |
 | `CollisionCorrections.txt` | rate coefficients that were corrected, with a figure |
 | `Species_structures.pdf` | the structure of every species |
