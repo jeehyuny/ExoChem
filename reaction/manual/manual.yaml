@@ -10,7 +10,7 @@ phases:
 - name: gas
   thermo: ideal-gas
   elements: [C, H, N, O, S]
-  species: [C, HS, H, CS, S, CH, SO, O, S2, H2S, H2, OH, COS, CO, CH3S, CH3, DMS, H2O, CH3SCH2, CH4S, CH4, CS2, HSS, HCS, CN, N2, H2CS, CH2, N, NH2, NH, SO2, C2H5, CNO, HCN, C2H4O, C2H6, C2H4, C2H2, CH2O, C2H3O, C2H2O, HSO, CHO, CO2, C2HO, HCNO, HSO3, SO3, NH3, N2H3, C2H3, O(1D), SO21, SO23, CH21, N2H4, N2H2, C2H5O, CH3NH2, CH4O, C2H, CH3NO2, CH3NO3, CH3O, CH3OOH, H2O2, H2SO4, HNO, HNO2, HNO3, HNO4, HO2, HSO2, N2O, N2O5, NO, NO2, NO3, O2, O3]
+  species: [C, HS, H, CS, S, CH, SO, O, S2, H2S, H2, OH, COS, CO, CH3S, CH3, DMS, H2O, CH3SCH2, CH4S, CH4, CS2, HSS, HCS, CN, N2, H2CS, CH2, N, NH2, NH, SO2, C2H5, CNO, HCN, C2H4O, C2H6, C2H4, C2H2, CH2O, C2H3O, C2H2O, HSO, CHO, CO2, C2HO, HCNO, HSO3, SO3, NH3, N2H3, C2H3, O(1D), SO21, SO23, CH21, N2H4, N2H2, C2H5O, CH3NH2, CH4O, S3, S4, S8, C2H, CH3NO2, CH3NO3, CH3O, CH3OOH, H2O2, H2SO4, HNO, HNO2, HNO3, HNO4, HO2, HSO2, N2O, N2O5, NO, NO2, NO3, O2, O3]
   kinetics: gas
   reactions: [gas-reactions]
 
@@ -179,6 +179,12 @@ species:
   composition: {N: 1, C: 1, H: 5}
 - name: CH4O
   composition: {O: 1, C: 1, H: 4}
+- name: S3
+  composition: {S: 3}
+- name: S4
+  composition: {S: 4}
+- name: S8
+  composition: {S: 8}
 - name: C2H
   composition: {C: 2, H: 1}
 - name: CH3NO2
@@ -394,8 +400,8 @@ gas-reactions:
   rate-constant: {A: 6022140.76, b: 0, Ea: 0}
   note: 'Kasting (1990), 298 K'
 - equation: 'N + C2H4 <=> HCN + CH3'
-  rate-constant: {A: 25292.991192, b: 0, Ea: 0}
-  note: 'NIST, 298 K'
+  rate-constant: {A: 19993.3, b: 0, Ea: 2926.6}
+  note: '3.32e-14 exp(-352/T) cm3/s, value used by Photochem (its reference code Ke72)'
 - equation: 'N + CH <=> C + NH'
   rate-constant: {A: 78.28782988, b: 1.42665, Ea: 168465.14723}
   note: 'NIST, 990-1010 K'
@@ -591,10 +597,22 @@ gas-reactions:
 - equation: 'SO23 => SO2'
   rate-constant: {A: 1130, b: 0, Ea: 0}
   note: 'Turco et al. (1982); unimolecular term'
-- equation: 'CH3NH2 + M <=> CH4 + NH + M'
+- equation: 'S + S2 + M <=> S3 + M'
   type: three-body
-  rate-constant: {A: 16018894.4216, b: 0, Ea: 201999.869308}
-  note: 'NIST, 1750-2450 K'
+  rate-constant: {A: 35903517539.9, b: -2, Ea: 0}
+  note: 'Moses et al. (2002)'
+- equation: 'S + S3 + M <=> S4 + M'
+  type: three-body
+  rate-constant: {A: 35903517539.9, b: -2, Ea: 0}
+  note: 'Moses et al. (2002)'
+- equation: 'S2 + S2 + M <=> S4 + M'
+  type: three-body
+  rate-constant: {A: 145064.717333, b: 0, Ea: -7483.01635634}
+  note: 'Moses et al. (2002)'
+- equation: 'S4 + S4 + M <=> S8 + M'
+  type: three-body
+  rate-constant: {A: 145064.717333, b: 0, Ea: -7483.01635634}
+  note: 'Moses et al. (2002)'
 - equation: 'C + O2 <=> CO + O'
   rate-constant: {A: 169662537.349, b: -0.3, Ea: -0}
   note: 'NIST, 15-295 K'

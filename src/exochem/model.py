@@ -117,6 +117,10 @@ class Model:
             9.0 * mass_amu / 1e3 * np.sqrt(8.0 * KBOLTZMANN * atm.tl / np.pi / 18.0 / mass_amu)
             / t.aerosol_size * 1e6)
         self.nsat = jnp.asarray(A.water_saturation(atm, t.saturation_reduction))
+        sat = np.full((atm.nlayer, self.nx), np.inf)          # gases that condense as pure solids or liquids
+        for name, saturation in (("NH3", A.ammonia_saturation), ("S8", A.sulfur_saturation)):
+            sat[:, self.names_x == name] = saturation(atm)[:, None]
+        self.kinetics.sat = jnp.asarray(sat)
         if t.nh4sh_condensation:
             self.kinetics.ksp = jnp.asarray(A.nh4sh_saturation(atm))
         self.KE = A.eddy_diffusion(cfg, atm)

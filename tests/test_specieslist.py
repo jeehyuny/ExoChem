@@ -10,13 +10,13 @@ from exochem.io.tables import load_species
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "reaction"
 pytestmark = pytest.mark.skipif(
-    not ((DATA / "RMG" / "Yang_and_Hu_2024_Species.txt").exists() and (ROOT / "Library" / "Photolysis").exists()),
+    not ((DATA / "RMG" / "Yang_and_Hu_2024_Species.txt").exists() and (ROOT / "reaction" / "photolysis").exists()),
     reason="data files missing (the Library folder is not part of the repository, see README)")
 
 
 @pytest.fixture(scope="module")
 def species():
-    return build_species(DATA / "RMG" / "Yang_and_Hu_2024_Species.txt", DATA / "manual" / "manual_species.txt", ROOT / "Library" / "Photolysis")
+    return build_species(DATA / "RMG" / "Yang_and_Hu_2024_Species.txt", DATA / "manual" / "manual_species.txt", ROOT / "reaction" / "photolysis")
 
 
 def test_positions_are_consecutive_and_key_species_present(species):
@@ -56,7 +56,7 @@ def test_equilibrium_start_obeys_the_law_of_mass_action(species, tmp_path):
 
     p = write_species_list(species, tmp_path / "Species.dat")
     asm = assemble(read_species_rows(p), DATA / "RMG" / "Yang_and_Hu_2024_Network.yaml", DATA / "RMG" / "Yang_and_Hu_2024_Species.txt",
-                   DATA / "manual" / "manual.yaml", DATA / "manual" / "manual_species.txt", ROOT / "Library" / "Photolysis",
+                   DATA / "manual" / "manual.yaml", DATA / "manual" / "manual_species.txt", ROOT / "reaction" / "photolysis",
                    graphs={n: adj for _, n, adj, _ in species})
     atom = tmp_path / "atom.dat"
     ab = {"H": 0.920205, "He": 0.077263, "C": 0.000815, "N": 0.000195, "O": 0.001483, "S": 0.000039}
@@ -80,7 +80,7 @@ def _cfg(tmp_path):
     c.paths.rmg_species = "reaction/RMG/Yang_and_Hu_2024_Species.txt"
     c.paths.manual_species = "reaction/manual/manual_species.txt"
     c.paths.rmg_yaml = "reaction/RMG/Yang_and_Hu_2024_Network.yaml"
-    c.paths.photolysis_dir = "Library/Photolysis"
+    c.paths.photolysis_dir = "reaction/photolysis"
     c.paths.out_dir = str(tmp_path / "out")
     return c
 

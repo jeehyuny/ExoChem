@@ -20,7 +20,7 @@ A model is built from three kinds of files, and nothing else is hand-numbered:
 |---|---|---|
 | RMG-generated Cantera YAML + its species adjacency lists | thermal reactions and NASA thermodynamics | first |
 | Manual YAML + adjacency lists | reactions and species RMG did not generate | second |
-| Photolysis files (`Library/Photolysis/`) | photolysis reactions, adjacency lists, NASA thermodynamics for species the YAMLs lack | thermo only as a fallback |
+| Photolysis files (`reaction/photolysis/`) | photolysis reactions, adjacency lists, NASA thermodynamics for species the YAMLs lack | thermo only as a fallback |
 
 Species are identified by their **molecular graph** (RMG adjacency list), so isomers are never confused, and are
 referred to by **name**.  The species list is written for you at the start of every run
@@ -64,8 +64,9 @@ python -m pytest -q tests      # in the activated environment (installed with en
 
 The repository contains the code, the documentation, the tests, the example mechanism of Yang et al. (2026) (`reaction/`:
 an RMG-generated YAML in `reaction/RMG/` and a manual YAML in `reaction/manual/`, with their species and transport files;
-replace the files in these two folders to use another mechanism) and example configurations
-(`examples/`).  It does **not** contain the `Library/` folder with the photolysis files, gas opacities,
+replace the files in these two folders to use another mechanism), the photolysis reactions with their species
+and thermodynamic data (`reaction/photolysis/`) and example configurations
+(`examples/`).  It does **not** contain the `Library/` folder with the photolysis cross sections, gas opacities,
 collision-induced-absorption tables, Henry's-law constants and stellar spectra (1.4 GB).  Put that folder next to `src/` and set `paths.data_root` in your
 configuration to the repository folder.  Tests that need it are skipped when it is missing.
 

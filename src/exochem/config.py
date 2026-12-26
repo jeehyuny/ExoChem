@@ -52,7 +52,7 @@ class Paths:
     rmg_species: str = ""
     manual_yaml: str = ""
     manual_species: str = ""
-    photolysis_dir: str = "Library/Photolysis"
+    photolysis_dir: str = "reaction/photolysis"
     rmg_transport: str = ""
     manual_transport: str = ""
     henry_file: str = "Library/Henry/henry.dat"

@@ -174,6 +174,44 @@ def nh4sh_saturation(atm: Atmosphere):
     return 10.0 ** (14.82 - 4705.0 / atm.tl) * per_bar**2
 
 
+def _latent_heat_saturation(atm, mu, t_ref, p_ref, t_triple, t_critical, liquid, solid):
+    """Saturation density [cm-3] from Clausius-Clapeyron with a latent heat L = a + b T [erg/g], integrated from
+    p_ref [dyn/cm2] at t_ref in the liquid; (a, b) are given for the liquid and the solid."""
+    tl = atm.tl
+    gas = 8.314e7
+
+    def integral(a, b, t1, t2):                       # of mu L / (R T^2) from t1 to t2
+        return mu / gas * (a * (1.0 / t1 - 1.0 / t2) + b * np.log(t2 / t1))
+
+    log_p = np.log(p_ref) + np.where(tl >= t_triple, integral(*liquid, t_ref, tl),
+                                     integral(*liquid, t_ref, t_triple) + integral(*solid, t_triple, tl))
+    n = np.exp(log_p) * 0.1 / KBOLTZMANN / tl * 1e-6
+    return np.where(tl < t_critical, n, np.inf)
+
+
+def ammonia_saturation(atm: Atmosphere):
+    """NH3 saturation density [cm-3] (over ice below the triple point, 195.4 K, over liquid above; none above
+    the critical point, 405.4 K).
+
+    Clausius-Clapeyron integrated with a latent heat L = a + b T [erg/g] from 1.099006e7 dyn/cm2 at 300 K.
+    The constants are those listed for NH3 in the Photochem data file zahnle_earth.yaml; their original
+    measurements have not been traced.
+    """
+    return _latent_heat_saturation(atm, mu=17.031, t_ref=300.0, p_ref=1.099006e7, t_triple=195.4, t_critical=405.4,
+                                   liquid=(1.622288e10, -8.552054e6), solid=(1.811218e10, 0.0))
+
+
+def sulfur_saturation(atm: Atmosphere):
+    """S8 saturation density [cm-3] (over solid sulfur below the triple point, 392 K, over liquid above; none above
+    the critical point, 675 K).
+
+    As for NH3, with the constants listed for S8 in the Photochem data file zahnle_earth.yaml (104.922 dyn/cm2 at
+    400 K); their original measurements have not been traced.
+    """
+    return _latent_heat_saturation(atm, mu=256.52, t_ref=400.0, p_ref=104.922, t_triple=392.0, t_critical=675.0,
+                                   liquid=(2.886561e9, -9.053832e5), solid=(2.700081e9, 3.262241e6))
+
+
 def water_saturation(atm: Atmosphere, reduction: float = 1.0):
     """H2O saturation density [cm-3] (saturation vapour pressure over liquid water above
     273.16 K, over ice below).

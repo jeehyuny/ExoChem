@@ -16,7 +16,7 @@ conda env create -f environment.yml
 conda activate exochem
 ```
 
-**You also need the `Library/` data folder** (photolysis files, cross sections, gas opacities and stellar spectra,
+**You also need the `Library/` data folder** (photolysis cross sections, gas opacities and stellar spectra,
 about 1.4 GB). It is not part of the repository; contact the author for it, and put it inside the `exochem` folder,
 next to `src/`.
 
@@ -121,7 +121,7 @@ A model is built from three sources. Nothing is numbered by hand.
 |---|---|---|
 | RMG-generated Cantera YAML and its adjacency lists (`reaction/RMG/`) | thermal reactions, species thermodynamics | first |
 | Manual YAML and its adjacency lists (`reaction/manual/`) | reactions and species that RMG did not generate | second |
-| Photolysis files (`Library/Photolysis/`) | photolysis reactions; thermodynamics for species in neither YAML | last |
+| Photolysis files (`reaction/photolysis/`) | photolysis reactions; thermodynamics for species in neither YAML | last |
 
 **To use another mechanism**, replace the files in `reaction/RMG/` and `reaction/manual/` (or point the
 configuration elsewhere). RMG's YAML file is used as it is.
@@ -237,8 +237,10 @@ it only at the highest temperature are reported and left unchanged. Switch this 
 `chemistry.collision_limit`.
 
 **Condensation.** Water above its saturation density is removed at a rate set by `transport.aerosol_size`
-(`transport.saturation_reduction` scales the saturation density). NH3 and H2S are likewise removed as solid NH4SH where their
-product exceeds its equilibrium value; this is on by default and switched off with `transport.nh4sh_condensation: false`.
+(`transport.saturation_reduction` scales the saturation density). NH3 (as ice or liquid) and S8 (as sulfur) condense in the same way wherever they exceed their saturation densities,
+with the narrow ramp described below. NH3 and H2S are likewise removed as solid NH4SH where their
+product exceeds its equilibrium value (the sink rises over a
+narrow ramp, 1% either side of it, which keeps the time step from collapsing); this is on by default and switched off with `transport.nh4sh_condensation: false`.
 
 ### Photolysis
 

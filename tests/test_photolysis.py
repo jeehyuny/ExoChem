@@ -5,7 +5,7 @@ import pytest
 from exochem.chemistry.photolysis import load_photolysis, read_photolysis_thermo, read_photolysis_reactions
 from exochem.chemistry.species import SpeciesRegistry
 
-DATA = Path(__file__).resolve().parents[1] / "Library" / "Photolysis"
+DATA = Path(__file__).resolve().parents[1] / "reaction" / "photolysis"
 pytestmark = pytest.mark.skipif(not DATA.exists(), reason="the Library data folder is not part of the repository (see README)")
 
 
@@ -16,7 +16,7 @@ def phot():
 
 def test_counts_and_consistency(phot):
     src, rx = phot
-    assert len(src.registry) == len(src.thermo) == 110 and len(rx) == 77
+    assert len(src.registry) == len(src.thermo) == 113 and len(rx) == 80
     assert set(src.thermo) == set(src.registry.names())
     assert all(1 <= len(r.products) <= 3 for r in rx)
 

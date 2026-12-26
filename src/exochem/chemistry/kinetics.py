@@ -23,6 +23,25 @@ import numpy as np
 
 from .network import Network
 
+# NH4SH, NH3 and S2 condensation switch on over a narrow ramp instead of at a point: a quadratic from zero at
+# (1 - NH4SH_RAMP) of saturation to the full excess over saturation at (1 + NH4SH_RAMP).  With a sharp switch the
+# layer at the cloud base flips on and off and the time step collapses at every flip.
+NH4SH_RAMP = 0.01
+
+
+def nh4sh_excess(n1, n2, ksp):
+    """Supersaturation of NH4SH, ``n1 n2 - ksp`` with a smoothed switch, and its slope with respect to ``n1 n2``.
+
+    ``ksp = inf`` (no condensation) gives zero.
+    """
+    on = jnp.isfinite(ksp)
+    k = jnp.where(on, ksp, 1.0)
+    w = jnp.maximum(NH4SH_RAMP * k, 1e-300)
+    e = n1 * n2 - k
+    value = jnp.where(e >= w, e, jnp.where(e > -w, (e + w) ** 2 / (4.0 * w), 0.0))
+    slope = jnp.where(e >= w, 1.0, jnp.where(e > -w, (e + w) / (2.0 * w), 0.0))
+    return jnp.where(on, value, 0.0), jnp.where(on, slope, 0.0)
+
 
 @dataclass
 class Layout:
@@ -40,6 +59,7 @@ class Kinetics:
     def __init__(self, net: Network, layout: Layout):
         self.net, self.lay = net, layout
         self.ksp = None      # (nlayer,) equilibrium n(NH3) n(H2S) over NH4SH; None = no condensation
+        self.sat = None      # (nlayer, nx) saturation density [cm-3] of the condensing gases (NH3, S2), inf elsewhere
         nsp = layout.nsp
         self.xcols = jnp.asarray(layout.xcols)
         self.ccols = jnp.asarray(layout.ccols)
@@ -77,7 +97,7 @@ class Kinetics:
 
         nh3_x, h2s_x = self.lay.nh3_x, self.lay.h2s_x
 
-        def local(y, c, f, kf, kr, J, rain, tcond, nsat, ksp):
+        def local(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat):
             x = self._full(y, c, f)
             rf, rr = self._rates(x, kf, kr)
             net = rf - rr
@@ -94,8 +114,9 @@ class Kinetics:
             if water_x >= 0:                           # H2O condensation sink
                 sink = jnp.where(xw > nsat, tcond * (xw - nsat) * xw, 0.0)
                 dy = dy.at[water_x].add(-sink)
+            dy = dy - tcond * nh4sh_excess(y, 1.0, sat)[0] * y       # pure condensates: the form of the H2O sink
             if nh3_x >= 0 and h2s_x >= 0:              # NH4SH condensation: the same sink for both
-                sink = jnp.where(y[nh3_x] * y[h2s_x] > ksp, tcond * (y[nh3_x] * y[h2s_x] - ksp), 0.0)
+                sink = tcond * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[0]
                 dy = dy.at[nh3_x].add(-sink).at[h2s_x].add(-sink)
             return dy
 
@@ -129,7 +150,7 @@ class Kinetics:
 
         nh3_x, h2s_x = self.lay.nh3_x, self.lay.h2s_x
 
-        def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat, ksp):
+        def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat):
             x = self._full(y, c, f)
             a = [x[self.r[s]] for s in range(3)]
             b = [x[self.p[s]] for s in range(3)]
@@ -147,8 +168,10 @@ class Kinetics:
                 jac = jac.at[:, water_x].add(-y * loss)
                 # condensation:  -tcond (x_water - nsat) x_water, only when supersaturated
                 jac = jac.at[water_x, water_x].add(-jnp.where(xw > nsat, tcond * (2.0 * xw - nsat), 0.0))
+            value, slope = nh4sh_excess(y, 1.0, sat)
+            jac = jac.at[diag, diag].add(-tcond * (slope * y + value))
             if nh3_x >= 0 and h2s_x >= 0:
-                on = jnp.where(y[nh3_x] * y[h2s_x] > ksp, tcond, 0.0)
+                on = tcond * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[1]
                 for row in (nh3_x, h2s_x):
                     jac = jac.at[row, nh3_x].add(-on * y[h2s_x]).at[row, h2s_x].add(-on * y[nh3_x])
             return jac
@@ -157,7 +180,8 @@ class Kinetics:
 
     def _args(self, y, c, f, J, rain, tcond, nsat):
         ksp = jnp.full(y.shape[0], jnp.inf) if self.ksp is None else self.ksp
-        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp)
+        sat = jnp.full(y.shape, jnp.inf) if self.sat is None else self.sat
+        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat)
 
     def _source(self, y, c, f, J, rain, tcond, nsat):
         return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat))

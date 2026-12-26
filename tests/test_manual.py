@@ -17,14 +17,28 @@ def mech():
 
 
 def test_contents(mech):
-    assert len(mech.reactions) == 299                    # numeric rows, in-house reactions and the other original reactions
+    assert len(mech.reactions) == 302                    # numeric rows, in-house reactions and the other original reactions
     new = {"DMS", "CH3SCH2", "CS2", "H2CS", "HCS"}
-    assert new <= set(mech.species)
-    assert not {"NS", "S3", "S4", "S8"} & set(mech.species)     # removed: too uncertain
+    assert new | {"S3", "S4", "S8"} <= set(mech.species)
+    assert "NS" not in mech.species                             # removed: too uncertain
     assert not any("CNO" in {*r.reactants, *r.products} for r in mech.reactions)   # left to the RMG file
     have = {n for n, s in mech.species.items() if s.thermo is not None}
     assert have == new | {"CS"}                    # RMG-quality thermo only for the species RMG did not cover
     assert not continuity_report({n: mech.species[n].thermo for n in have}, tol=1e-3)
+
+
+def test_sulfur_ring_formation_rates_match_the_original_formulas(mech):
+    """M 52-55 of the original tables: k = 1.1e-30 (T/300)^-2 M (S + S2, S + S3) and 4e-31 exp(900/T) M (S2 + S2, S4 + S4)."""
+    import numpy as np
+    T = np.array([300.0, 800.0, 1500.0, 2100.0])
+    P = np.array([1e3, 1e5, 1e6, 1e7])
+    M = P / (1.380649e-23 * T) * 1e-6
+    first = next(i for i, r in enumerate(mech.reactions) if r.equation == "S + S2 + M <=> S3 + M")
+    last = mech.reactions[first:first + 4]
+    ref = [1.1e-30 * (T / 300) ** -2 * M] * 2 + [4.0e-31 * np.exp(900 / T) * M] * 2
+    for rx, want in zip(last, ref):
+        got = np.asarray(rx.forward(T, P, rx.default_efficiency * M), float)
+        np.testing.assert_allclose(got, want, rtol=2e-5)
 
 
 def test_every_species_has_an_adjacency_list(mech):
