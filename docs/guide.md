@@ -239,7 +239,8 @@ it only at the highest temperature are reported and left unchanged. Switch this 
 `chemistry.collision_limit`.
 
 **Condensation.** Water above its saturation density is removed at a rate set by `transport.aerosol_size`
-(`transport.saturation_reduction` scales the saturation density).
+(`transport.saturation_reduction` scales the saturation density). NH3 and H2S are likewise removed as solid NH4SH where their
+product exceeds its equilibrium value; this is on by default and switched off with `transport.nh4sh_condensation: false`.
 
 ### Photolysis
 
@@ -259,6 +260,6 @@ steps: first-order accurate, without error control.
 * **A specific collision partner, such as `(+N2)`, is not handled:** such a reaction currently gets a rate of
   essentially zero.
 * **Third-body collision efficiencies are not applied;** the total gas density is used.
-* Rainout and aerosol species are not supported.
+* Rainout and aerosols are not supported.
 * The temperature profile is fixed during a run.
 * Clouds and horizontal transport are not included.

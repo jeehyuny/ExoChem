@@ -16,7 +16,7 @@ def phot():
 
 def test_counts_and_consistency(phot):
     src, rx = phot
-    assert len(src.registry) == len(src.thermo) == 112 and len(rx) == 76
+    assert len(src.registry) == len(src.thermo) == 110 and len(rx) == 77
     assert set(src.thermo) == set(src.registry.names())
     assert all(1 <= len(r.products) <= 3 for r in rx)
 
@@ -68,3 +68,18 @@ def test_every_photolysis_channel_conserves_atoms(phot):
 def test_h2o_third_channel_is_h2_plus_o1d(phot):
     _, rx = phot
     assert ("H2O", ("H2", "O(1D)")) in {(r.reactant, r.products) for r in rx}
+
+
+def test_temperature_correction_never_makes_a_cross_section_negative():
+    import numpy as np
+    from exochem.physics.radiation import negative_excess
+    cross = np.array([[1.0, 4.0, 2.0], [3.0, 1.0, 5.0]])
+    crosst = np.array([[0.02, 0.0, -0.05], [0.001, 0.05, 0.0]])      # per kelvin
+    dT = np.array([-180.0, -60.0, 0.0, 100.0])                      # layer temperature minus 295 K
+    k, i, excess = negative_excess(cross, crosst, dT)
+    linear = cross + crosst * dT[:, None, None]
+    corrected = linear.copy()
+    for n in range(k.size):
+        corrected[:, k[n], i[n]] += excess[:, n]
+    np.testing.assert_allclose(corrected, np.maximum(linear, 0.0), atol=1e-12)
+    assert {(0, 0), (1, 1), (0, 2)} == set(zip(k.tolist(), i.tolist()))

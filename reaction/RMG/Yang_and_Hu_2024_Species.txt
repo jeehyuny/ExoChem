@@ -399,9 +399,6 @@ COS(57)
 2 O u0 p2 c0 {3,D}
 3 C u0 p0 c0 {1,D} {2,D}
 
-Sa(58)
-1 S u0 p3 c0
-
 HSS(59)
 multiplicity 2
 1 S u1 p1 c0 {2,D} {3,S}

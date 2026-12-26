@@ -17,10 +17,11 @@ def mech():
 
 
 def test_contents(mech):
-    assert len(mech.reactions) == 308                    # numeric rows, in-house reactions and the other original reactions
+    assert len(mech.reactions) == 299                    # numeric rows, in-house reactions and the other original reactions
     new = {"DMS", "CH3SCH2", "CS2", "H2CS", "HCS"}
     assert new <= set(mech.species)
     assert not {"NS", "S3", "S4", "S8"} & set(mech.species)     # removed: too uncertain
+    assert not any("CNO" in {*r.reactants, *r.products} for r in mech.reactions)   # left to the RMG file
     have = {n for n, s in mech.species.items() if s.thermo is not None}
     assert have == new | {"CS"}                    # RMG-quality thermo only for the species RMG did not cover
     assert not continuity_report({n: mech.species[n].thermo for n in have}, tol=1e-3)

@@ -336,9 +336,6 @@ gas-reactions:
 - equation: 'C + SO2 <=> CO + SO'
   rate-constant: {A: 41612992.6516, b: 0, Ea: 0}
   note: 'NIST, 298 K'
-- equation: 'C2H5 + CNO <=> HCN + C2H4O'
-  rate-constant: {A: 523926.24612, b: 0, Ea: 0}
-  note: 'NIST, 293 K'
 - equation: 'CH + C2H6 <=> C2H4 + CH3'
   rate-constant: {A: 78287829.88, b: 0, Ea: 0}
   note: 'NIST, 298 K'
@@ -354,9 +351,6 @@ gas-reactions:
 - equation: 'CH3 + C2H2O <=> CO + C2H5'
   rate-constant: {A: 0.12397783051, b: 2.29, Ea: 44532.5112167}
   note: 'NIST, 1640-1950 K'
-- equation: 'CH3 + CNO <=> CH2O + HCN'
-  rate-constant: {A: 252929.91192, b: 0, Ea: 0}
-  note: 'NIST, 293 K'
 - equation: 'CH3S + CO <=> COS + CH3'
   rate-constant: {A: 66.2306385769, b: 1.57, Ea: 27928.2799344}
   note: 'NIST, 200-3000 K'
@@ -369,9 +363,6 @@ gas-reactions:
 - equation: 'CHO + C2H4O <=> CH4 + CO + CHO'
   rate-constant: {A: 8009447.2108, b: 0, Ea: 4348.46394929}
   note: 'NIST, 415-670 K'
-- equation: 'CO2 + CN <=> CNO + CO'
-  rate-constant: {A: 3.67940454494, b: 2.16, Ea: 111999.968698}
-  note: 'NIST, 300-3000 K'
 - equation: 'CS + O <=> CO + S'
   rate-constant: {A: 162597800.52, b: 0, Ea: 6318.9915898}
   note: 'JPL, 200-300 K'
@@ -381,12 +372,6 @@ gas-reactions:
 - equation: 'H + C2HO <=> CO + CH2'
   rate-constant: {A: 29990260.9848, b: 0, Ea: 0}
   note: 'NIST, 1000-2500 K'
-- equation: 'H + CNO <=> CO + NH'
-  rate-constant: {A: 53597052.764, b: 0, Ea: 0}
-  note: 'NIST, 500-2500 K'
-- equation: 'H + CNO <=> HCN + O'
-  rate-constant: {A: 19.2127367737, b: 1.94558, Ea: 55505.0243893}
-  note: 'NIST, 500-2500 K'
 - equation: 'H + HCNO <=> CO + NH2'
   rate-constant: {A: 0.0358891523091, b: 2.49, Ea: 9810.23444316}
   note: 'NIST, 500-2500 K'
@@ -420,18 +405,12 @@ gas-reactions:
 - equation: 'N + CH3 <=> H2 + HCN'
   rate-constant: {A: 3703616.5674, b: 0.15, Ea: -372.487925293}
   note: 'NIST, 200-423 K'
-- equation: 'N + CNO <=> CO + N2'
-  rate-constant: {A: 19873064.508, b: 0, Ea: 0}
-  note: 'NIST, 1100-1400 K'
 - equation: 'NH2 + C <=> CH + NH'
   rate-constant: {A: 0.09334318178, b: 2.67185, Ea: 99731.9791047}
   note: 'NIST, 1000-4000 K'
 - equation: 'NH3 + CH <=> HCN + H2 + H'
   rate-constant: {A: 43600299.1024, b: 0, Ea: -2635.68464995}
   note: 'NIST, 300-1300 K'
-- equation: 'NH3 + CNO <=> CO + N2H3'
-  rate-constant: {A: 0.0276914191223, b: 2.48, Ea: 4099.03007075}
-  note: 'NIST, 295-882 K'
 - equation: 'O + C2H4 <=> C2H3O + H'
   rate-constant: {A: 8450707.81447, b: -0.48, Ea: 8190.57712514}
   note: 'NIST, 300-2000 K'
@@ -513,9 +492,6 @@ gas-reactions:
 - equation: 'SO2 + CH2 <=> CH2O + SO'
   rate-constant: {A: 2950848.9724, b: 0, Ea: 0}
   note: 'NIST, 295 K'
-- equation: 'SO2 + CN <=> CNO + SO'
-  rate-constant: {A: 2649741.9344, b: 0, Ea: 0}
-  note: 'NIST, 298 K'
 - equation: 'SO3 + SO <=> SO2 + SO2'
   rate-constant: {A: 4817.712608, b: 1.64382, Ea: 111994.148574}
   note: 'NIST, 298 K'
@@ -594,10 +570,6 @@ gas-reactions:
 - equation: 'CH4O <=> CH2O + H2'
   rate-constant: {A: 20313839593.3, b: 1.22, Ea: 362003.387932}
   note: 'NIST, 300-2500 K'
-- equation: 'CNO + M <=> CO + N + M'
-  type: three-body
-  rate-constant: {A: 219808137.74, b: 0, Ea: 226145.068751}
-  note: 'NIST, 1450-2600 K'
 - equation: 'SO21 + M => SO23 + M'
   type: three-body
   rate-constant: {A: 602214.076, b: 0, Ea: 0}
@@ -741,8 +713,8 @@ gas-reactions:
   rate-constant: {A: 99967536.616, b: 0, Ea: 67009.5800247}
   note: 'NIST, 1300-1900 K'
 - equation: 'H2 + N2O <=> H2O + N2'
-  rate-constant: {A: 199892.910879, b: 0.5, Ea: -0}
-  note: 'NIST, 1700-3000 K'
+  rate-constant: {A: 7012480, b: 0, Ea: 136012}
+  note: 'Mulvihill et al., Combust. Flame 2018, corrected 2019 (NIST); Arrhenius fit, 1414-1811 K'
 - equation: 'H2O + C2H <=> C2H2 + OH'
   rate-constant: {A: 0.00132474490425, b: 3.05, Ea: 3126.23794443}
   note: 'NIST, 300-2000 K'

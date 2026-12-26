@@ -162,6 +162,18 @@ def rainout_rates(cfg: Config, atm: Atmosphere, nsp: int) -> np.ndarray:
     return 2e-6 / 55.0 / NAVOGADRO / (cfg.transport.cloud_density * 1e-9 + inv) * rf
 
 
+def nh4sh_saturation(atm: Atmosphere):
+    """Equilibrium product n(NH3) n(H2S) [cm-6] over solid NH4SH.
+
+    log10(p_NH3 p_H2S / bar**2) = 14.82 - 4705 / T, after Lewis (1969), Icarus 10, 365.
+    The coefficients were read from eq. 12 of arXiv:2509.04034, which prints "ln K" and no
+    units; log10 and bar are used here because they put Jupiter's cloud base near 2 bar.
+    Check against the original paper before relying on the exact numbers.
+    """
+    per_bar = 1e5 / KBOLTZMANN / atm.tl * 1e-6                  # cm-3 per bar
+    return 10.0 ** (14.82 - 4705.0 / atm.tl) * per_bar**2
+
+
 def water_saturation(atm: Atmosphere, reduction: float = 1.0):
     """H2O saturation density [cm-3] (saturation vapour pressure over liquid water above
     273.16 K, over ice below).

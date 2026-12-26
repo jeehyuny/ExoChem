@@ -71,6 +71,7 @@ class Transport:
     cloud_density: float = 1.0     # g/m3
     aerosol_size: float = 1.0e-7   # m (diameter)
     saturation_reduction: float = 1.0
+    nh4sh_condensation: bool = True   # NH3 + H2S -> NH4SH(s) where supersaturated
     # Recompute the mean molecular weight, H/H2 diffusion and escape from the current
     # composition every step. False freezes them at the initial composition (the C behaviour).
     dynamic_composition: bool = True
@@ -446,8 +447,9 @@ DOC = {
     "transport.mdiff_h2_f": "Multiplier on the H2 diffusion-limited escape rate.",
     "transport.rain_factor": "Rainout scaling (0 = no rainout).",
     "transport.cloud_density": "Cloud water density for rainout [g/m3].",
-    "transport.aerosol_size": "Aerosol particle diameter [m] used by the rainout/condensation terms.",
+    "transport.aerosol_size": "Condensed particle diameter [m]; sets how fast supersaturated gas condenses.",
     "transport.saturation_reduction": "Multiplier on the water saturation vapour pressure.",
+    "transport.nh4sh_condensation": "true: remove NH3 and H2S as NH4SH solid wherever n(NH3) n(H2S) exceeds its equilibrium value (cold, deep clouds of giant planets).",
     "transport.dynamic_composition": "true: update the mean molecular weight, H/H2 diffusion and escape every step from the current composition; false: freeze them at the initial composition (C behaviour).",
     # radiation
     "radiation.nlambda": "Number of wavelength points (log-spaced).",

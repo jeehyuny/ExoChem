@@ -54,10 +54,7 @@ class Model:
         nl = atm.nlayer
 
         # ---- species bookkeeping ------------------------------------
-        ix, ic, iff = sp.select("X", "A"), sp.select("C"), sp.select("F")
-        if sp.select("A"):
-            raise NotImplementedError(
-                "aerosol ('A') species need sedimentation/condensation terms that are not ported yet")
+        ix, ic, iff = sp.select("X"), sp.select("C"), sp.select("F")
         self.ix, self.ic, self.if_ = ix, ic, iff
         self.std_x = sp.std[ix]
         self.names_x = np.array([sp.name[i] for i in ix])
@@ -71,6 +68,8 @@ class Model:
             ccols=sp.std[ic] - 1,
             fcols=sp.std[iff] - 1,
             water_x=water_x,
+            nh3_x=int(np.where(self.names_x == "NH3")[0][0]) if (self.names_x == "NH3").any() else -1,
+            h2s_x=int(np.where(self.names_x == "H2S")[0][0]) if (self.names_x == "H2S").any() else -1,
         )
 
         # ---- thermodynamics, reactions --------------------------------
@@ -118,6 +117,8 @@ class Model:
             9.0 * mass_amu / 1e3 * np.sqrt(8.0 * KBOLTZMANN * atm.tl / np.pi / 18.0 / mass_amu)
             / t.aerosol_size * 1e6)
         self.nsat = jnp.asarray(A.water_saturation(atm, t.saturation_reduction))
+        if t.nh4sh_condensation:
+            self.kinetics.ksp = jnp.asarray(A.nh4sh_saturation(atm))
         self.KE = A.eddy_diffusion(cfg, atm)
         self.J = jnp.zeros((nl, self.network.n_photo))
         self.mmw = None

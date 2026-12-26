@@ -43,3 +43,19 @@ def test_matches_automatic_differentiation(water_x, seed):
     reference = kin.jacobian_autodiff(y, c, f, J, rain, tcond, nsat)
     np.testing.assert_allclose(np.asarray(jac), np.asarray(reference), rtol=1e-12, atol=1e-12)
     np.testing.assert_allclose(np.asarray(source), np.asarray(kin.source(y, c, f, J, rain, tcond, nsat)), rtol=1e-12)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_nh4sh_condensation(seed):
+    """Equal loss of NH3 and H2S where supersaturated, and the Jacobian still matches autodiff."""
+    kin, args = _random_problem(-1, seed)
+    with_nh4sh = Kinetics(kin.net, Layout(**{**vars(kin.lay), "nh3_x": 1, "h2s_x": 3}))
+    with_nh4sh.ksp = jnp.asarray(np.array([0.1, 100.0, 0.1, 100.0]))     # supersaturated in layers 0 and 2
+    y, tcond = np.asarray(args[0]), np.asarray(args[5])
+    extra = np.asarray(with_nh4sh.source(*args)) - np.asarray(kin.source(*args))
+    loss = np.where(y[:, 1] * y[:, 3] > np.asarray(with_nh4sh.ksp), tcond * (y[:, 1] * y[:, 3] - np.asarray(with_nh4sh.ksp)), 0.0)
+    assert loss[0] > 0 and loss[1] == 0
+    np.testing.assert_allclose(extra[:, 1], -loss, rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(extra[:, 3], -loss, rtol=1e-6, atol=1e-6)
+    jac = with_nh4sh.source_and_jacobian(*args)[1]
+    np.testing.assert_allclose(np.asarray(jac), np.asarray(with_nh4sh.jacobian_autodiff(*args)), rtol=1e-10, atol=1e-12)

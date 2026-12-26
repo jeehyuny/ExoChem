@@ -14,7 +14,7 @@ import numpy as np
 class SpeciesTable:
     """Rows of the species list file, in file order.
 
-    ``kind`` is one of: ``X`` solved in full, ``A`` aerosol (solved), ``F``
+    ``kind`` is one of: ``X`` solved in full, ``F``
     photochemical equilibrium, ``C`` held constant.
     """
     name: list
@@ -41,6 +41,9 @@ def load_species(path) -> SpeciesTable:
             t = line.split()
             if len(t) >= 8:
                 rows.append([t[0], t[1], str(len(rows) + 1)] + t[2:])
+    unknown = [f"{r[0]} ({r[1]})" for r in rows if r[1] not in ("X", "F", "C")]
+    if unknown:                                        # would otherwise be left out of the model silently
+        raise ValueError(f"{path}: species kind must be X, F or C, not: {', '.join(unknown)}")
     return SpeciesTable(
         name=[r[0] for r in rows],
         kind=[r[1] for r in rows],

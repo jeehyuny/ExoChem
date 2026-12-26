@@ -249,6 +249,8 @@ class Photolysis:
         self._tlayer, self._tedge = jnp.asarray(tcl - 295.0), jnp.asarray(te - 295.0)
         self._jit = jax.jit(self._compute)
         self._consts = {k: jnp.asarray(v) for k, v in vars(self.st).items() if isinstance(v, np.ndarray)}
+        k, i, excess = negative_excess(cross, crosst, tcl - 295.0)
+        self._consts.update(neg_k=jnp.asarray(k), neg_i=jnp.asarray(i), neg_excess=jnp.asarray(excess))
         self.last_radiation = None
 
     # ------------------------------------------------------------------
@@ -260,6 +262,7 @@ class Photolysis:
         n = xx                                              # (nl, nsp) number densities
         nq = n[:, c["p_col"]] / c["qysum"][None]                      # (nl, nP)
         wa = nq @ c["cross"] + (nq @ c["crosst"]) * self._tlayer[:, None]
+        wa = wa.at[:, c["neg_i"]].add(nq[:, c["neg_k"]] * c["neg_excess"])      # no negative cross sections
         if c["gas_col"].size:
             wa += jnp.einsum("lg,gli->li", n[:, c["gas_col"]], c["gas_opac"])
         if c["cia_a"].size:
@@ -301,6 +304,18 @@ class Photolysis:
         return np.asarray(_photorates(rad, self._tedge, self._consts, self.cfg.orbit_au, self.st.iref))
 
 
+def negative_excess(cross, crosst, dT):
+    """What the linear temperature correction takes below zero.
+
+    ``cross + crosst * dT`` (nP, nuv) is evaluated for every temperature offset ``dT`` (nl,).  Returns the
+    (reaction, wavelength) indices that go negative at any of them and, for those, the amount (nl, n) that
+    has to be added back so that the corrected cross section is never below zero.
+    """
+    low, high = (cross + crosst * t for t in (np.min(dT), np.max(dT)))   # linear in T: the extremes suffice
+    k, i = np.nonzero((low < 0) | (high < 0))
+    return k, i, np.maximum(-(cross[k, i] + crosst[k, i] * np.asarray(dT)[:, None]), 0.0)
+
+
 def _seq_cumsum(x):
     def step(carry, v):
         carry = carry + v
@@ -315,7 +330,9 @@ def _photorates(rad, tedge, c, orbit, iref):
 
     def one(args):
         cr, crt, q, qt, Wk = args
-        cse = (cr[None] + crt[None] * tedge[:, None]) * (q[None] + qt[None] * tedge[:, None])
+        # the linear temperature corrections are floored at zero: far from 295 K they can cross it
+        cse = (jnp.maximum(cr[None] + crt[None] * tedge[:, None], 0.0)
+               * jnp.maximum(q[None] + qt[None] * tedge[:, None], 0.0))
         return (cse * rad * Wk[None]).sum(axis=1)                                 # (nl+1,)
 
     J1 = jax.lax.map(one, (c["cross"], c["crosst"], c["qy"], c["qyt"], c["Wrate"]))  # (nP, nl+1)

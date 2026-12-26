@@ -48,7 +48,6 @@ C2H5O(44)           2     362.600     4.530     0.000     0.000     1.500    ! N
 H2CC(42)            2     209.000     4.100     0.000     0.000     2.500    ! NOx2018
 CHCHOH(52)          2     224.701     4.162     0.000     0.000     1.000    ! GRI-Mech
 COS(83)             1     237.100     5.118     0.000     0.000     0.000    ! Epsilon & sigma estimated with fixed Lennard Jones Parameters. This is the fallback method! Try improving transport databases!
-Sa(86)              0     148.600     3.758     0.000     0.000     0.000    ! Epsilon & sigma estimated with fixed Lennard Jones Parameters. This is the fallback method! Try improving transport databases!
 CH2CO(29)           2     436.000     3.970     0.000     0.000     2.000    ! NIST_Fluorine
 HCCS(92)            1     388.368     5.192     0.000     0.000     0.000    ! Epsilon & sigma estimated with Tc=504.37 K, Pc=52.36 bar (from Joback method)
 OCHO(67)            2     498.000     3.590     0.000     0.000     2.000    ! NOx2018
