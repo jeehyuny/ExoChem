@@ -10,11 +10,13 @@ phases:
 - name: gas
   thermo: ideal-gas
   elements: [C, H, N, O, S]
-  species: [C, HS, H, CS, S, CH, SO, O, S2, H2S, H2, OH, COS, CO, CH3S, CH3, DMS, H2O, CH3SCH2, CH4S, CH4, CS2, HSS, HCS, CN, N2, H2CS, CH2, N, NH2, NH, SO2, C2H5, CNO, HCN, C2H4O, C2H6, C2H4, C2H2, CH2O, C2H3O, C2H2O, HSO, CHO, CO2, C2HO, HCNO, HSO3, SO3, NH3, N2H3, C2H3, O(1D), SO21, SO23, CH21, N2H4, N2H2, C2H5O, CH3NH2, CH4O, S3, S4, S8, C2H, CH3NO2, CH3NO3, CH3O, CH3OOH, H2O2, H2SO4, HNO, HNO2, HNO3, HNO4, HO2, HSO2, N2O, N2O5, NO, NO2, NO3, O2, O3]
+  species: [C2, C, HS, H, CS, S, CH, SO, O, S2, H2S, H2, OH, COS, CO, CH3S, CH3, DMS, H2O, CH3SCH2, CH4S, CH4, CS2, HSS, HCS, CN, N2, H2CS, CH2, N, NH2, NH, SO2, C2H5, CNO, HCN, C2H4O, C2H6, C2H4, C2H2, CH2O, C2H3O, C2H2O, HSO, CHO, CO2, C2HO, HCNO, HSO3, SO3, NH3, N2H3, C2H3, O(1D), SO21, SO23, CH21, N2H4, N2H2, C2H5O, CH3NH2, CH4O, S3, S4, S8, C2H, CH3NO2, CH3NO3, CH3O, CH3OOH, H2O2, H2SO4, HNO, HNO2, HNO3, HNO4, HO2, HSO2, N2O, N2O5, NO, NO2, NO3, O2, O3]
   kinetics: gas
   reactions: [gas-reactions]
 
 species:
+- name: C2
+  composition: {C: 2}
 - name: C
   composition: {C: 1}
 - name: HS
@@ -1213,3 +1215,15 @@ gas-reactions:
 - equation: 'CH3NO2 <=> CH2O + HNO'
   rate-constant: {A: 3.98e+13, b: 0, Ea: 161001.254138}
   note: 'NIST, 440-473 K'
+- equation: 'O + C2 <=> CO + C'
+  rate-constant: {A: 1738442, b: 0.5, Ea: 0.000000}
+  note: 'Photochem zahnle_earth.yaml (ref Mi97)'
+- equation: 'CH + C <=> C2 + H'
+  rate-constant: {A: 580639.7, b: 0.5, Ea: 0.000000}
+  note: 'Photochem zahnle_earth.yaml (ref Mi92)'
+- equation: 'C2 + H2 <=> C2H + H'
+  rate-constant: {A: 6.624355e+07, b: 0, Ea: 33257.850473}
+  note: 'Photochem zahnle_earth.yaml (ref Kr97)'
+- equation: 'C2 + CH4 <=> C2H + CH3'
+  rate-constant: {A: 3.041181e+07, b: 0, Ea: 33257.850473}
+  note: 'Photochem zahnle_earth.yaml (ref Mo95a)'

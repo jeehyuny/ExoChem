@@ -539,3 +539,7 @@ S8
 7 S u0 p2 c0 {6,S} {8,S}
 8 S u0 p2 c0 {1,S} {7,S}
 
+C2
+multiplicity 3
+1 C u1 p0 c0 {2,T}
+2 C u1 p0 c0 {1,T}

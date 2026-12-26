@@ -866,3 +866,10 @@ S8
 7 S u0 p2 c0 {6,S} {8,S}
 8 S u0 p2 c0 {1,S} {7,S}
 
+CH2N2
+multiplicity 3
+1 N u0 p1 c0 {2,D} {3,S}
+2 N u1 p1 c0 {1,D}
+3 C u1 p0 c0 {1,S} {4,S} {5,S}
+4 H u0 p0 c0 {3,S}
+5 H u0 p0 c0 {3,S}

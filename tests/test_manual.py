@@ -17,7 +17,7 @@ def mech():
 
 
 def test_contents(mech):
-    assert len(mech.reactions) == 302                    # numeric rows, in-house reactions and the other original reactions
+    assert len(mech.reactions) == 306                    # numeric rows, in-house reactions and the other original reactions
     new = {"DMS", "CH3SCH2", "CS2", "H2CS", "HCS"}
     assert new | {"S3", "S4", "S8"} <= set(mech.species)
     assert "NS" not in mech.species                             # removed: too uncertain
@@ -72,7 +72,7 @@ def test_added_original_reactions_spot_checks(mech):
     M = P / (1.380649e-23 * T) * 1e-6
 
     def rate(equation):
-        rx = next(r for r in mech.reactions[-183:] if r.equation == equation)
+        rx = next(r for r in mech.reactions[-187:] if r.equation == equation)
         return np.asarray(rx.forward(T, P, rx.default_efficiency * M), float)
 
     def jpl(lh, rh):                                   # LH M / (1 + LH M / RH) * 0.6^(1 / (1 + log10(LH M / RH)^2))
