@@ -3,7 +3,7 @@
 One-dimensional photochemical kinetics and vertical transport for planetary atmospheres, with built-in
 sensitivity (adjoint) analysis and reaction-pathway tracing.  Differentiable (JAX).
 
-Author: Jeehyun Yang.  ExoChem implements the model of EPACRIS, which grew out of MEAC, the C code created by Renyu Hu
+Author: Jeehyun Yang.  ExoChem builds on the model of EPACRIS, which grew out of MEAC, the C code created by Renyu Hu
 (Hu, Seager & Bains 2012); it is a new implementation with a different structure and new capabilities: it takes an
 RMG-generated chemical network as it is, screens and corrects unphysical rate coefficients automatically, and runs
 sensitivity and pathway analysis automatically.  See [PROVENANCE.md](PROVENANCE.md) for the lineage.
@@ -74,5 +74,5 @@ Results are written to `paths.out_dir`.  Set it to a folder **outside** the repo
 
 ## Acknowledgements
 
-ExoChem implements the model of EPACRIS, which grew out of MEAC, the photochemical model created by Renyu Hu
-(Hu, Seager & Bains 2012, ApJ 761, 166).
+ExoChem builds on the model of EPACRIS (Yang & Hu 2024, ApJ 966, 189), which grew out of MEAC, the
+photochemical model created by Renyu Hu (Hu, Seager & Bains 2012, ApJ 761, 166).
