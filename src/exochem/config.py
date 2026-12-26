@@ -57,7 +57,7 @@ class Paths:
     manual_transport: str = ""
     henry_file: str = "Library/Henry/henry.dat"
     photo_dir: str = "Library/PhotochemOpa/"
-    opacity_dir: str = "Library/Opacity/H2_FullT_LowRes/"
+    opacity_dir: str = "Library/Opacity/"
     out_dir: str = "Result/run/"
     restart_file: str = ""         # IMODE 2 input; default <out_dir>/Concentration.dat
 

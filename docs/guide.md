@@ -69,7 +69,6 @@ paths:
   manual_species: reaction/manual/manual_species.txt
   rmg_transport: reaction/RMG/tran.dat
   manual_transport: reaction/manual/manual_tran.dat
-  opacity_dir: Library/Opacity/
   out_dir: /path/to/my_planet/
 ```
 
@@ -182,8 +181,7 @@ All in the output folder.
 | `ChemicalRate.dat`, `ChemicalRate0.dat` | net rate of every reaction in every layer, final and initial [cm-3 s-1] |
 | `Photorate.dat` | photolysis rate coefficients at the top layer [s-1] |
 | `Evolution.dat` | column densities of the species in `evolution.species` against time |
-| `ChemStatus.dat` | whether the run converged |
-| `Convergence.dat`, `ConvergenceSpecies.dat` | progress of the solver and the species that limit it |
+| `Convergence.dat`, `ConvergenceSpecies.dat` | progress of the solver and the species that limit it; `Convergence.dat` ends with whether the run converged and the wall time |
 | `CollisionCorrections.txt` | rate coefficients that were corrected, with a figure |
 | `Species_structures.pdf` | the structure of every species |
 | `plots/` | mixing-ratio profiles, temperature and Kzz, column evolution, reaction budgets |

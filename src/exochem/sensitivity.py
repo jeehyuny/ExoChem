@@ -157,13 +157,24 @@ def _perturbed_run(args):
 
 
 def has_converged_result(cfg: Config) -> bool:
-    """True if the output directory holds a converged result (``ChemStatus.dat`` says so) that can be restarted from."""
-    status = cfg.out_dir / "ChemStatus.dat"
+    """True if the output directory holds a converged result that can be restarted from.
+
+    The outcome is at the end of ``Convergence.dat``; folders from earlier versions have it in ``ChemStatus.dat``.
+    """
     restart = cfg.path(cfg.paths.restart_file) if cfg.paths.restart_file else cfg.concentration_file
-    try:
-        return restart.exists() and status.read_text().split()[0] == "converged"
-    except (OSError, IndexError):
+    log, old = cfg.out_dir / "Convergence.dat", cfg.out_dir / "ChemStatus.dat"
+    if not restart.exists():
         return False
+    if log.exists():
+        with open(log, "rb") as f:                                   # only the end of the file is needed
+            f.seek(max(0, log.stat().st_size - 500))
+            tail = f.read().decode(errors="replace").splitlines()
+        if "# converged" in tail:
+            return True
+    # an old status file counts only if no later run has rewritten the log
+    if old.exists() and (not log.exists() or old.stat().st_mtime >= log.stat().st_mtime):
+        return old.read_text().split()[:1] == ["converged"]
+    return False
 
 
 def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None, verify=None,

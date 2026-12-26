@@ -51,21 +51,26 @@ def write_convergence(model, history, out_dir) -> None:
             f.write(f"{rank:4d}  {names[s]:12s} {sp.kind[model.ix[s]]}  {v:.4e}  {zl[l]:10.4f}  {l}\n")
 
 
-def write_status(result, path) -> None:
-    with open(path, "w") as f:
-        f.write(f"{result.status}\n")
-        f.write(f"Variation is {result.history.variation[-1] if result.history.variation else float('nan'):e} "
-                f"and Duration is {result.time:e}\n")
+def write_status(result, path, wall_s=None) -> None:
+    """Append the outcome of the run to Convergence.dat, as comment lines so the table stays readable."""
+    variation = result.history.variation[-1] if result.history.variation else float("nan")
+    with open(path, "a") as f:
+        f.write(f"# {result.status}\n")
+        f.write(f"# Variation is {variation:e} and Duration is {result.time:e}\n")
+        if wall_s is not None:
+            h, rest = divmod(int(round(wall_s)), 3600)
+            f.write(f"# Wall time is {h:d}:{rest // 60:02d}:{rest % 60:02d} (h:mm:ss), {wall_s:.1f} s\n")
 
 
-def write_all(model, result, J, out_dir) -> None:
+def write_all(model, result, J, out_dir, wall_s=None) -> None:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     write_state(model, result.state, out / "Concentration.dat")
     write_photorates(model, J, out / "Photorate.dat")
     write_convergence(model, result.history, out)
     write_chemical_rate(model, model.full_density(result.state), np.asarray(J), out / "ChemicalRate.dat")
-    write_status(result, out / "ChemStatus.dat")
+    write_status(result, out / "Convergence.dat", wall_s)          # after write_convergence, which rewrites the file
+    (out / "ChemStatus.dat").unlink(missing_ok=True)                 # written by earlier versions; now out of date
 
 
 def net_reaction_rates(model, xx, J):

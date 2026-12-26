@@ -115,7 +115,7 @@ def run_config(cfg: Config, nmax: Optional[int] = None, write: bool = True, verb
     if monitor is not None:
         draw(result.iterations, result.time, result.state)
     if write:
-        output.write_all(model, result, jnp.asarray(J), out)
+        output.write_all(model, result, jnp.asarray(J), out, wall_s=time.time() - t0)
         log(f"[exochem] results written to {out}")
     return model, result, J
 

@@ -36,10 +36,6 @@ paths:
   rmg_transport: reaction/RMG/tran.dat
   # Chemkin tran.dat of the manual-YAML species; used for species the RMG file does not cover. (default: none)
   manual_transport: reaction/manual/manual_tran.dat
-  # Photolysis cross sections and quantum yields. (default: Library/PhotochemOpa/)
-  photo_dir: Library/PhotochemOpa/
-  # Gas opacity and collision-induced-absorption tables. (default: Library/Opacity/H2_FullT_LowRes/)
-  opacity_dir: Library/Opacity/
   # Output directory; it must also contain tp.dat (and atom.dat for IMODE 0). (default: Result/run/)
   out_dir: /path/to/exochem_results/TOI-270d/100x_TP_from_EPACRIS_kzz_1e4/
 
