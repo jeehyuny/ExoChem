@@ -851,10 +851,10 @@ S3
 3 S u0 p2 c0 {1,D}
 
 S4
-1 S u0 p2 c0 {2,S} {4,S}
-2 S u0 p2 c0 {1,S} {3,S}
-3 S u0 p2 c0 {2,S} {4,S}
-4 S u0 p2 c0 {1,S} {3,S}
+1 S u0 p2 c0 {2,D}
+2 S u0 p1 c0 {1,D} {3,D}
+3 S u0 p1 c0 {2,D} {4,D}
+4 S u0 p2 c0 {3,D}
 
 S8
 1 S u0 p2 c0 {2,S} {8,S}
