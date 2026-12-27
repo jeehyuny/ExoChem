@@ -18491,7 +18491,7 @@ reactions:
   high-P-rate-constant: {A: 6.458038e+08, b: 1.06, Ea: -0.66571}
   Troe: {A: 0.53, T3: 1.0e-30, T1: 1.0e+30}
   note: |
-    PLANETCHEM EDIT: PDepNetwork #176 rate replaced by Somnitz (2004), Phys. Chem. Chem. Phys. 6, 3844,
+    ExoChem PDepNetwork #176 rate replaced by Somnitz (2004), Phys. Chem. Chem. Phys. 6, 3844,
     doi:10.1039/b317055a. Master-equation calculation, N2 bath gas, k0 and kinf from Table 3 (150-400 K).
     The constant broadening factor 0.53 is our fit to the paper's 0.3 and 1 bar expressions, not from the paper.
     The replaced rate used a library high-pressure value about 10 times below IUPAC and NASA-JPL.
