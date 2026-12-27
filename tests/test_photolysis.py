@@ -83,3 +83,19 @@ def test_temperature_correction_never_makes_a_cross_section_negative():
         corrected[:, k[n], i[n]] += excess[:, n]
     np.testing.assert_allclose(corrected, np.maximum(linear, 0.0), atol=1e-12)
     assert {(0, 0), (1, 1), (0, 2)} == set(zip(k.tolist(), i.tolist()))
+
+
+def test_cross_section_dictionary_has_every_photolysis_reactant():
+    """Every molecule that photolysis breaks up has one entry, found by structure, naming its cross-section file."""
+    from pathlib import Path
+    from exochem.chemistry.photolysis import load_photolysis
+    from exochem.chemistry.species import SpeciesRegistry, read_adjacency_blocks
+
+    folder = Path(__file__).resolve().parents[1] / "reaction" / "photolysis"
+    phot, reactions = load_photolysis(folder)
+    files = SpeciesRegistry()
+    for stem, adj in read_adjacency_blocks(folder / "cross_section_species.txt"):
+        files.add(stem, adj)
+    for name in {r.reactant for r in reactions}:
+        files.resolve(phot.registry.adjacency(name), allow_skeleton=False)      # raises if there is no entry
+    assert str(files.resolve(phot.registry.adjacency("CHO"), allow_skeleton=False)[0]) == "HCO"

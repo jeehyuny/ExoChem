@@ -126,6 +126,10 @@ A model is built from three sources. Nothing is numbered by hand.
 **To use another mechanism**, replace the files in `reaction/RMG/` and `reaction/manual/` (or point the
 configuration elsewhere). RMG's YAML file is used as it is.
 
+UV cross-section files are picked **by structure**: `reaction/photolysis/cross_section_species.txt` gives the
+molecule in each file of `paths.photo_dir`, so a mechanism may call it anything (`hcch` uses the `C2H2` file).
+When you add a cross-section file, add its adjacency list there.
+
 Species are identified by their **structure** (RMG adjacency list), so isomers are not confused and the same
 molecule in two sources is one species. They are referred to by name. Reactions are labelled by source and
 position: `rmg-490`, `manual-18`, `photolysis-7`.

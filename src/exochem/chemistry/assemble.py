@@ -52,6 +52,7 @@ class Assembly:
     report: dict = field(default_factory=dict)
     names: dict = field(default_factory=dict)             # species number -> species-list name
     graphs: dict = field(default_factory=dict)            # species number -> Adjacency
+    xs_files: dict = field(default_factory=dict)          # species number -> cross-section file name
 
     def photolysis_table(self) -> np.ndarray:
         """``(n_rows, 8)`` integer table of the photolysis reactions: reactant, three products, wavelength window, channel; zeros for rows that cannot run."""
@@ -167,6 +168,17 @@ def assemble(species_rows, rmg_yaml, rmg_species, manual_yaml, manual_species, p
         asm.photolysis_all.append(row)
         if None not in nums:
             asm.photolysis.append(row)
+    # the cross-section file of a molecule is found by structure, whatever the mechanism calls it
+    dictionary = Path(photolysis_dir) / "cross_section_species.txt"
+    if dictionary.exists():
+        files = SpeciesRegistry()
+        for stem, adj in read_adjacency_blocks(dictionary):
+            files.add(stem, adj)
+        for row in asm.photolysis:
+            try:
+                asm.xs_files[row.reactant] = str(files.resolve(graphs[row.reactant], allow_skeleton=False)[0])
+            except UnknownSpecies:
+                pass                                           # no entry: the species-list name is used
     asm.report["photolysis rows usable/total"] = (len(asm.photolysis), len(asm.photolysis_all))
     return asm
 

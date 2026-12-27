@@ -192,7 +192,8 @@ class Model:
     def photolysis(self, cache_dir=None):
         """Radiative-transfer / photolysis-rate calculator bound to this model."""
         from .physics.radiation import Photolysis
-        photo = Photolysis(self.cfg, self.atm, self.species, self.photo_table, self.network.p_std, self.nsp, cache_dir)
+        photo = Photolysis(self.cfg, self.atm, self.species, self.photo_table, self.network.p_std, self.nsp, cache_dir,
+                           xs_files=self.assembly.xs_files)
         return _ScaledPhotolysis(photo, self.photo_scale) if np.any(self.photo_scale != 1.0) else photo
 
     # ------------------------------------------------------------------

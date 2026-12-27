@@ -173,7 +173,8 @@ class Photolysis:
     """Radiative transfer + photolysis rates for a given model."""
 
     def __init__(self, cfg: Config, atm: Atmosphere, species: SpeciesTable, lib,
-                 p_std: np.ndarray, nsp: int, cache_dir: str | Path | None = None):
+                 p_std: np.ndarray, nsp: int, cache_dir: str | Path | None = None,
+                 xs_files: dict | None = None):
         self.cfg, self.atm, self.nsp = cfg, atm, nsp
         rcfg = cfg.radiation
         cache = Path(cache_dir) if cache_dir else Path.home() / ".cache" / "exochem"
@@ -189,6 +190,7 @@ class Photolysis:
         nP = len(P)
         cross, crosst, qy, qyt = (np.zeros((nP, nuv)) for _ in range(4))
         name_of = dict(zip(species.std.tolist(), species.name))
+        name_of.update(xs_files or {})                # file names found by structure
         for k, row in enumerate(P):
             react, qytype = int(row[0]), int(row[7])
             data = np.loadtxt(cfg.path(cfg.paths.photo_dir) / name_of[react], ndmin=2)
