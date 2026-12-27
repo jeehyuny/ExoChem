@@ -66,6 +66,7 @@ class Paths:
 class Transport:
     kzz: float = 1.0e8             # uniform eddy diffusion coefficient [cm2/s]
     kzz_file: str = ""             # optional Kzz profile (altitude [km], Kzz [cm2/s]); replaces the uniform kzz
+    escape: list = field(default_factory=list)   # species that escape at the top, e.g. [H, H2]; none by default
     mdiff_h2_f: float = 1.0        # H2 escape correction
     rain_factor: float = 0.0
     cloud_density: float = 1.0     # g/m3
@@ -448,6 +449,7 @@ DOC = {
     # transport
     "transport.kzz": "Eddy diffusion coefficient Kzz [cm2/s], uniform with altitude. Ignored if kzz_file is set.",
     "transport.kzz_file": "Optional Kzz profile: a text file with two columns, altitude [km] and Kzz [cm2/s], interpolated linearly to the layer edges\n(constant beyond the first and last row). When given, it replaces the uniform kzz.",
+    "transport.escape": "Species that escape out of the top at the diffusion-limited rate, e.g. [H, H2]. Empty (default): the top is closed.",
     "transport.mdiff_h2_f": "Multiplier on the H2 diffusion-limited escape rate.",
     "transport.rain_factor": "Rainout scaling (0 = no rainout).",
     "transport.cloud_density": "Cloud water density for rainout [g/m3].",

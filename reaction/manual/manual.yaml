@@ -9,8 +9,8 @@ units: {length: m, quantity: mol, activation-energy: J/mol}
 phases:
 - name: gas
   thermo: ideal-gas
-  elements: [C, H, N, O, S]
-  species: [C2, C, HS, H, CS, S, CH, SO, O, S2, H2S, H2, OH, COS, CO, CH3S, CH3, DMS, H2O, CH3SCH2, CH4S, CH4, CS2, HSS, HCS, CN, N2, H2CS, CH2, N, NH2, NH, SO2, C2H5, CNO, HCN, C2H4O, C2H6, C2H4, C2H2, CH2O, C2H3O, C2H2O, HSO, CHO, CO2, C2HO, HCNO, HSO3, SO3, NH3, N2H3, C2H3, O(1D), SO21, SO23, CH21, N2H4, N2H2, C2H5O, CH3NH2, CH4O, S3, S4, S8, C2H, CH3NO2, CH3NO3, CH3O, CH3OOH, H2O2, H2SO4, HNO, HNO2, HNO3, HNO4, HO2, HSO2, N2O, N2O5, NO, NO2, NO3, O2, O3]
+  elements: [C, H, N, O, S, Cl]
+  species: [C2, C, HS, H, CS, S, CH, SO, O, S2, H2S, H2, OH, COS, CO, CH3S, CH3, DMS, H2O, CH3SCH2, CH4S, CH4, CS2, HSS, HCS, CN, N2, H2CS, CH2, N, NH2, NH, SO2, C2H5, CNO, HCN, C2H4O, C2H6, C2H4, C2H2, CH2O, C2H3O, C2H2O, HSO, CHO, CO2, C2HO, HCNO, HSO3, SO3, NH3, N2H3, C2H3, O(1D), SO21, SO23, CH21, N2H4, N2H2, C2H5O, CH3NH2, CH4O, S3, S4, S8, C2H, CH3NO2, CH3NO3, CH3O, CH3OOH, H2O2, H2SO4, HNO, HNO2, HNO3, HNO4, HO2, HSO2, N2O, N2O5, NO, NO2, NO3, O2, O3, Cl, Cl2, HCl, HOCl, ClO, OClO]
   kinetics: gas
   reactions: [gas-reactions]
 
@@ -227,6 +227,73 @@ species:
   composition: {O: 2}
 - name: O3
   composition: {O: 3}
+- name: Cl
+  composition: {Cl: 1}
+  thermo:
+    model: NASA9
+    temperature-ranges: [10, 298, 600, 6000]
+    reference-pressure: 1 bar
+    data:
+    - [-0.6928659451, 0, 2.510006528, -0.0003836037452, 3.375187464e-06, -2.609587775e-09, 0, 13833.29303, 5.554133126]
+    - [7615.525249, 0, 1.609602522, 0.00509233031, -7.787221252e-06, 3.968424842e-09, 0, 13969.52579, 9.532480077]
+    - [18427.16806, 0, 2.786684235, -0.0001871364478, 4.172368269e-08, -3.122270337e-12, 0, 13796.59428, 4.062208689]
+  note: 'NIST, via Photochem zahnle_earth.yaml (Shomate converted to NASA-9)'
+- name: Cl2
+  composition: {Cl: 2}
+  thermo:
+    model: NASA9
+    temperature-ranges: [10, 298, 1000, 3000, 6000]
+    reference-pressure: 1 bar
+    data:
+    - [-5.589427981, 0, 3.581998723, -0.003248502187, 3.134267504e-05, -4.968203226e-08, 0, -1102.379274, 6.435719181]
+    - [-19182.719, 0, 3.975073498, 0.001470858739, -1.451097991e-06, 5.274339667e-10, 0, -1303.126912, 3.695192917]
+    - [-252389.1316, 0, 5.148836066, -0.0006025127817, 2.290732531e-07, -1.992191289e-11, 0, -2096.628245, -3.113737011]
+    - [12164827.08, 0, -5.100541985, 0.005013637311, -8.571606281e-07, 4.664630991e-11, 0, 15946.00098, 67.07688454]
+  note: 'NIST, via Photochem zahnle_earth.yaml (Shomate converted to NASA-9)'
+- name: HCl
+  composition: {H: 1, Cl: 1}
+  thermo:
+    model: NASA9
+    temperature-ranges: [10, 298, 1200, 6000]
+    reference-pressure: 1 bar
+    data:
+    - [-0.01826590689, 0, 3.500260728, -9.741870728e-06, 7.905121836e-08, 3.877110462e-13, 0, -12146.50227, 2.535333883]
+    - [-5974.16842, 0, 3.863619512, -0.001618631368, 2.389633692e-06, -8.243395051e-10, 0, -12222.14888, 0.8157378715]
+    - [-413559.4996, 0, 3.844939721, 0.0003852544833, -6.513217088e-08, 4.320784355e-12, 0, -12997.81775, -0.307883589]
+  note: 'NIST, via Photochem zahnle_earth.yaml (Shomate converted to NASA-9)'
+- name: HOCl
+  composition: {H: 1, O: 1, Cl: 1}
+  thermo:
+    model: NASA9
+    temperature-ranges: [10, 298, 1400, 6000]
+    reference-pressure: 1 bar
+    data:
+    - [-2.088860194, 0, 4.029880409, -0.001121421243, 9.238054644e-06, -1.344219165e-09, 0, -10188.09096, 5.419313536]
+    - [-17233.46494, 0, 3.673542284, 0.004051933546, -2.519449658e-06, 6.521121387e-10, 0, -10269.65348, 6.315172948]
+    - [-1012794.86, 0, 6.507753669, 0.0001746413529, -2.9786892e-08, 4.225167833e-12, 0, -12803.89925, -10.88952871]
+  note: 'NIST, via Photochem zahnle_earth.yaml (Shomate converted to NASA-9)'
+- name: ClO
+  composition: {Cl: 1, O: 1}
+  thermo:
+    model: NASA9
+    temperature-ranges: [10, 298, 600, 6000]
+    reference-pressure: 1 bar
+    data:
+    - [-1.545177432, 0, 3.522281453, -0.000851260788, 7.414236233e-06, -5.034656107e-09, 0, 11105.98394, 7.159690935]
+    - [9194.220181, 0, 2.251218252, 0.007105660668, -8.878855242e-06, 4.156879595e-09, 0, 11287.91893, 12.72403535]
+    - [-94728.55146, 0, 4.453555124, 9.003251736e-05, -8.120789413e-09, 6.295055063e-13, 0, 10552.09488, 1.40339881]
+  note: 'NIST, via Photochem zahnle_earth.yaml (Shomate converted to NASA-9)'
+- name: OClO
+  composition: {O: 2, Cl: 1}
+  thermo:
+    model: NASA9
+    temperature-ranges: [10, 298, 1000, 6000]
+    reference-pressure: 1 bar
+    data:
+    - [-8.266157797, 0, 4.120730443, -0.004737829949, 4.457878002e-05, -6.113342778e-08, 0, 11289.09126, 7.429811504]
+    - [-4034.896967, 0, 2.901538092, 0.009744343528, -8.876944114e-06, 2.951964682e-09, 0, 11341.05766, 11.84553633]
+    - [-333599.792, 0, 6.916436052, 0.0001458900059, -1.280311247e-08, 9.441379871e-13, 0, 9578.86304, -9.903122159]
+  note: 'NIST, via Photochem zahnle_earth.yaml (Shomate converted to NASA-9)'
 
 gas-reactions:
 - equation: 'C + HS <=> H + CS'
@@ -1224,3 +1291,62 @@ gas-reactions:
 - equation: 'C2 + CH4 <=> C2H + CH3'
   rate-constant: {A: 3.041181e+07, b: 0, Ea: 33257.850473}
   note: 'Photochem zahnle_earth.yaml (ref Mo95a)'
+- equation: 'Cl + H2 <=> HCl + H'
+  rate-constant: {A: 2.34863e+07, b: 0, Ea: 19206.4}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: At07'
+- equation: 'Cl2 + H <=> HCl + Cl'
+  rate-constant: {A: 8.61166e+07, b: 0, Ea: 4905.53}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: Ba81'
+- equation: 'HCl + OH <=> H2O + Cl'
+  rate-constant: {A: 1.02376e+06, b: 0, Ea: 1912.33}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: At07'
+- equation: 'Cl2 + OH <=> HOCl + Cl'
+  rate-constant: {A: 215.409, b: 1.35, Ea: 6194.27}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: Br04'
+- equation: 'HOCl + H <=> HCl + OH'
+  rate-constant: {A: 3143.41, b: 1.2, Ea: 1554.8}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: Wa03'
+- equation: 'Cl + Cl (+M) <=> Cl2 (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 217.597, b: 0, Ea: 7566.16}
+  high-P-rate-constant: {A: 602214, b: 0, Ea: 0}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: low-P Ba81'
+- equation: 'Cl2 + O <=> ClO + Cl'
+  rate-constant: {A: 2.5293e+06, b: 0, Ea: 11390.8}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: Ba81'
+- equation: 'OClO + O <=> ClO + O2'
+  rate-constant: {A: 1.44531e+07, b: 0, Ea: 7981.88}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: De97'
+- equation: 'OClO + H <=> ClO + OH'
+  rate-constant: {A: 270996, b: 0, Ea: -6651.57}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: Mo02'
+- equation: 'OClO + OH (+M) <=> HOCl + O2 (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 3.11781e+15, b: -4.1, Ea: 3492.07}
+  high-P-rate-constant: {A: 2.16797e+07, b: 0, Ea: 0}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: low-P Mo02, high-P Mo02'
+- equation: 'ClO + O (+M) <=> OClO (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 3.11781e+15, b: -4.1, Ea: 3492.07}
+  high-P-rate-constant: {A: 2.16797e+07, b: 0, Ea: 0}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: none given'
+- equation: 'OClO + Cl (+M) <=> ClO + ClO (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 1.16052e+25, b: 0, Ea: -1413.46}
+  high-P-rate-constant: {A: 2.16797e+07, b: 0, Ea: 0}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: low-P De97'
+- equation: 'Cl + CH4 <=> HCl + CH3'
+  rate-constant: {A: 1075.84, b: 1.27, Ea: 7815.59}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: Mi01'
+- equation: 'Cl + NH3 <=> HCl + NH2'
+  rate-constant: {A: 6.62435e+06, b: 0, Ea: 11474}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: Ga06'
+- equation: 'Cl + H2S <=> HCl + HS'
+  rate-constant: {A: 2.22819e+07, b: 0, Ea: -1746.04}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: At04'
+- equation: 'Cl + HS <=> HCl + S'
+  rate-constant: {A: 1.80664e+07, b: 0, Ea: 0}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: none given'
+- equation: 'Cl + O3 <=> ClO + O2'
+  rate-constant: {A: 1.6862e+07, b: 0, Ea: 2078.62}
+  note: 'Photochem zahnle_earth.yaml (as used by Wogan et al. 2025); its reference key: At07'

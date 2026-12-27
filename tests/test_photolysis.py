@@ -16,7 +16,7 @@ def phot():
 
 def test_counts_and_consistency(phot):
     src, rx = phot
-    assert len(src.registry) == len(src.thermo) == 114 and len(rx) == 94
+    assert len(src.registry) == len(src.thermo) == 120 and len(rx) == 101
     assert set(src.thermo) == set(src.registry.names())
     assert all(1 <= len(r.products) <= 3 for r in rx)
 

@@ -17,13 +17,14 @@ def mech():
 
 
 def test_contents(mech):
-    assert len(mech.reactions) == 306                    # numeric rows, in-house reactions and the other original reactions
+    assert len(mech.reactions) == 323                    # numeric rows, in-house reactions and the other original reactions
     new = {"DMS", "CH3SCH2", "CS2", "H2CS", "HCS"}
     assert new | {"S3", "S4", "S8"} <= set(mech.species)
     assert "NS" not in mech.species                             # removed: too uncertain
     assert not any("CNO" in {*r.reactants, *r.products} for r in mech.reactions)   # left to the RMG file
     have = {n for n, s in mech.species.items() if s.thermo is not None}
-    assert have == new | {"CS"}                    # RMG-quality thermo only for the species RMG did not cover
+    chlorine = {"Cl", "Cl2", "HCl", "HOCl", "ClO", "OClO"}   # NIST data with Wogan's chlorine set
+    assert have == new | {"CS"} | chlorine                    # RMG-quality thermo only for the species RMG did not cover
     assert not continuity_report({n: mech.species[n].thermo for n in have}, tol=1e-3)
 
 
@@ -72,7 +73,7 @@ def test_added_original_reactions_spot_checks(mech):
     M = P / (1.380649e-23 * T) * 1e-6
 
     def rate(equation):
-        rx = next(r for r in mech.reactions[-187:] if r.equation == equation)
+        rx = next(r for r in mech.reactions[-204:] if r.equation == equation)
         return np.asarray(rx.forward(T, P, rx.default_efficiency * M), float)
 
     def jpl(lh, rh):                                   # LH M / (1 + LH M / RH) * 0.6^(1 / (1 + log10(LH M / RH)^2))

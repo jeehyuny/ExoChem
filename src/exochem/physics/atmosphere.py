@@ -140,9 +140,13 @@ def molecular_diffusion(cfg: Config, atm: Atmosphere, names_X, mass_X, mmw, bath
 
 
 def escape_velocity(cfg: Config, atm: Atmosphere, DM, std_X, names_X, mass_X, mmw, nsp):
-    """Diffusion-limited escape frequency [s-1] per species column."""
+    """Diffusion-limited escape frequency [s-1] per species column, for ``transport.escape`` only."""
     v = DM[-1] / atm.MMZ[-1] * atm.thickl * (mmw[-1] - mass_X) * AMU * atm.gravity * 1e-2 / KBOLTZMANN / atm.T[-1]
-    v = np.maximum(v, 0.0)
+    wanted = [str(n) for n in cfg.transport.escape]
+    unknown = sorted(set(wanted) - {str(n) for n in names_X})
+    if unknown:
+        raise ValueError(f"transport.escape: {', '.join(unknown)} is not a solved species")
+    v = np.where(np.isin(np.asarray(names_X), wanted), np.maximum(v, 0.0), 0.0)
     vesc = np.zeros(nsp)
     vesc[std_X - 1] = v
     vesc[std_X[np.asarray(names_X) == "H2"] - 1] *= cfg.transport.mdiff_h2_f

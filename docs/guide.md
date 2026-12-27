@@ -228,7 +228,9 @@ mean molecular weight, molecular diffusion follows the composition as it evolves
 
 ### Boundaries
 
-* **Top:** diffusion-limited escape for species lighter than the mean gas, plus any flux in the species list.
+* **Top:** closed. Nothing leaves unless you ask for it: species named in `transport.escape` (e.g. `[H, H2]`)
+  escape at the diffusion-limited rate if they are lighter than the mean gas, and any upper boundary flux in the
+  species list is added.
 * **Bottom:** fixed mixing ratio, or flux and dry deposition, per species.
 
 ### Chemistry

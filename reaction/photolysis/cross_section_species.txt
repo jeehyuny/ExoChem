@@ -418,3 +418,27 @@ S8
 6 S u0 p2 c0 {5,S} {7,S}
 7 S u0 p2 c0 {6,S} {8,S}
 8 S u0 p2 c0 {1,S} {7,S}
+
+Cl2
+1 Cl u0 p3 c0 {2,S}
+2 Cl u0 p3 c0 {1,S}
+
+HCl
+1 Cl u0 p3 c0 {2,S}
+2 H  u0 p0 c0 {1,S}
+
+HOCl
+1 O  u0 p2 c0 {2,S} {3,S}
+2 Cl u0 p3 c0 {1,S}
+3 H  u0 p0 c0 {1,S}
+
+ClO
+multiplicity 2
+1 Cl u0 p3 c0 {2,S}
+2 O  u1 p2 c0 {1,S}
+
+OClO
+multiplicity 2
+1 Cl u1 p1 c+1 {2,S} {3,D}
+2 O  u0 p3 c-1 {1,S}
+3 O  u0 p2 c0 {1,D}

@@ -65,7 +65,7 @@ GROUPS = {
 }
 DISPLAY = {"COS": "OCS"}                       # legend names that differ from the species-list name
 FIGURE_ALIASES = {"main": "major", "high_std": "minor"}      # old figure names still accepted in plots.figures
-ELEMENTS = [("H", "k"), ("O", "b"), ("N", "r"), ("C", "c"), ("S", "m"), ("He", "tab:purple")]   # composition-file columns + He
+ELEMENTS = [("H", "k"), ("O", "b"), ("N", "r"), ("C", "c"), ("S", "m"), ("He", "tab:purple"), ("Cl", "tab:green")]   # composition-file columns + He, Cl
 
 
 # --------------------------------------------------------------------------
@@ -208,6 +208,12 @@ class Monitor:
             if ref is not None:
                 ax.plot(_positive((ref["xx"] @ self.compo[:, k]) / ref["xx"].sum(axis=1)), ref["P"],
                         color=col, lw=2.5, ls="--")
+        # all gas molecules over P/kT: stays at 1 unless gas is lost or gained
+        gas = np.ones(xx.shape[1], dtype=bool)
+        if self.model.droplets is not None:
+            gas[self.model.std_x[self.model.layout.droplet_x] - 1] = False
+        ax.plot(_positive(_ratio(xx[:, gas], atm.pl, atm.tl).sum(axis=1)), atm.pl, color="0.55", lw=2.0, ls=":",
+                label="total gas / (P/kT)")
         self._finish(ax, ref)
         self._save(fig, "elements", tag)
 

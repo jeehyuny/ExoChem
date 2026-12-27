@@ -46,7 +46,7 @@ def build_transport(
     # diffusion
     upper[:-1] = KD[:-1] / MM[1:]
     lower[1:] = KD[:-1] / MM[:-1]
-    diag[:] = -KD / MM
+    diag[:-1] = -KD[:-1] / MM[:-1]             # no diffusion through the top: it is closed
     diag[1:] -= KD[:-1] / MM[1:]
     # advection (first-order upwind form used by the C code)
     upper[:-1] -= 2.0 * dl[1:] / MM[1:]
