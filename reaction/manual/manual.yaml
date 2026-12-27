@@ -398,6 +398,9 @@ gas-reactions:
 - equation: 'H2S + CH <=> HS + CH2'
   rate-constant: {A: 168619941.28, b: 0, Ea: 0}
   note: 'NIST, 330 K'
+- equation: 'HSO3 + O2 <=> HO2 + SO3'
+  rate-constant: {A: 7.828783e+05, b: 0, Ea: 2743.77}
+  note: '1.3e-12 exp(-330/T) cm3/molecule/s. Value as used in Photochem (tag At04, read as IUPAC, Atkinson et al. 2004, doi:10.5194/acp-4-1461-2004); not checked against the paper.'
 - equation: 'HSO3 + O <=> OH + SO3'
   rate-constant: {A: 6022140.76, b: 0, Ea: 0}
   note: 'Kasting (1990), 298 K'
@@ -1191,18 +1194,12 @@ gas-reactions:
   high-P-rate-constant: {A: 1.20423848638e+19, b: -1.23, Ea: 207994.596856}
   Troe: {A: 0.6, T3: 1e-30, T1: 1e+30, c: 0, n: 1, d: 0}
   note: 'NIST, 300-2500 K'
-- equation: 'HNO3 (+M) <=> OH + NO2 (+M)'
+- equation: 'OH + NO2 (+M) <=> HNO3 (+M)'
   type: falloff
-  low-P-rate-constant: {A: 692546187400, b: 0, Ea: 191997.570778}
-  high-P-rate-constant: {A: 9.33e+15, b: 0, Ea: 205001.390313}
+  low-P-rate-constant: {A: 1.069852e+31, b: -8.97, Ea: 14201.102}
+  high-P-rate-constant: {A: 2.854495e+09, b: -0.82, Ea: -174.604}
   Troe: {A: 0.6, T3: 1e-30, T1: 1e+30, c: 0, n: 1, d: 0}
-  note: 'NIST, 300-2000 K'
-- equation: 'HNO3 (+M) <=> HO2 + NO (+M)'
-  type: falloff
-  low-P-rate-constant: {A: 7.74385868489e+32, b: -6.55, Ea: 216999.159871}
-  high-P-rate-constant: {A: 2.29903567819e+23, b: -2.27, Ea: 219002.945362}
-  Troe: {A: 0.6, T3: 1e-30, T1: 1e+30, c: 0, n: 1, d: 0}
-  note: 'NIST, 295-1200 K'
+  note: 'Zhu & Lin 2003, J. Chem. Phys. 119, 10667, doi:10.1063/1.1619373; HO + NO2 -> HONO2, N2 third body, 200-2000 K. Broadening factor 0.6 is assumed, not from the paper.'
 - equation: 'HNO4 => O2 + HNO2'
   rate-constant: {A: 6.31e+17, b: 0, Ea: 109002.604924}
   note: 'NIST, 245-328 K'

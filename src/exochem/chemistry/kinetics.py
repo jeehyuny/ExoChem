@@ -23,10 +23,41 @@ import numpy as np
 
 from .network import Network
 
-# NH4SH, NH3 and S2 condensation switch on over a narrow ramp instead of at a point: a quadratic from zero at
+# NH4SH, NH3, S8 and H2SO4 condensation switch on over a narrow ramp instead of at a point: a quadratic from zero at
 # (1 - NH4SH_RAMP) of saturation to the full excess over saturation at (1 + NH4SH_RAMP).  With a sharp switch the
 # layer at the cloud base flips on and off and the time step collapses at every flip.
 NH4SH_RAMP = 0.01
+
+# Smoothing [cm-3] of the switch between condensing onto droplets and evaporating from them.
+AEROSOL_EPS = 1.0e2 # cm-3, "epsilon": small width that rounds off the condense/evaporate switch so the solver does not stall
+
+
+def droplet_exchange(gas, particle, aer):
+    """Rate [cm-3 s-1] at which H2SO4 gas goes into droplets (negative: droplets evaporate), and its derivatives with
+    respect to the gas and the particle density (particle = H2SO4 molecules held in droplets).
+
+    ``aer`` = (saturation density, rate per particle cm-3, molecules per particle, seed number, rain-out rate).  The
+    driving term is the excess over saturation, limited on the evaporating side by what the droplets hold; the rate
+    grows with the number of droplets.
+    """
+    saturation, per_number, per_particle, seeds = aer[0], aer[1], aer[2], aer[3]
+    d = gas - saturation
+    total, difference = d + particle, d - particle
+    # The smoothing width squared is at most 4 saturation particle, so that nothing can condense when there is no gas,
+    # however few molecules there are (a fixed width did, and stalled thin upper atmospheres).
+    u = 4.0 * saturation * particle
+    width2 = AEROSOL_EPS**2 * u / (AEROSOL_EPS**2 + u)
+    slope2 = AEROSOL_EPS**4 * 4.0 * saturation / (AEROSOL_EPS**2 + u) ** 2          # d(width2) / d(particle)
+    root = jnp.sqrt(total**2 + width2 + 1e-60)                                      # never exactly zero
+    # 0.5 (difference + root), written so that it does not cancel when the gas is far below saturation
+    drive = 0.5 * jnp.where(difference >= 0, difference + root,
+                            (4.0 * d * particle + width2) / jnp.where(difference >= 0, 1.0, root - difference))
+    number = jnp.sqrt((particle / per_particle) ** 2 + seeds**2)
+    rate = per_number * number
+    q = total / root
+    d_gas = rate * 0.5 * (1.0 + q)
+    d_particle = rate * 0.5 * (q + 0.5 * slope2 / root - 1.0) + per_number * particle / per_particle**2 / number * drive
+    return rate * drive, d_gas, d_particle
 
 
 def nh4sh_excess(n1, n2, ksp):
@@ -53,13 +84,16 @@ class Layout:
     water_x: int            # position of H2O within xcols, or -1
     nh3_x: int = -1         # positions of NH3 and H2S within xcols (NH4SH condensation)
     h2s_x: int = -1
+    acid_x: int = -1        # positions of H2SO4 gas and of its droplets within xcols
+    droplet_x: int = -1
 
 
 class Kinetics:
     def __init__(self, net: Network, layout: Layout):
         self.net, self.lay = net, layout
         self.ksp = None      # (nlayer,) equilibrium n(NH3) n(H2S) over NH4SH; None = no condensation
-        self.sat = None      # (nlayer, nx) saturation density [cm-3] of the condensing gases (NH3, S2), inf elsewhere
+        self.sat = None      # (nlayer, nx) saturation density [cm-3] of the condensing gases (NH3, S8, H2SO4), inf elsewhere
+        self.aerosol = None  # (nlayer, 5) droplet properties, see droplet_exchange; None = no droplets
         nsp = layout.nsp
         self.xcols = jnp.asarray(layout.xcols)
         self.ccols = jnp.asarray(layout.ccols)
@@ -97,7 +131,9 @@ class Kinetics:
 
         nh3_x, h2s_x = self.lay.nh3_x, self.lay.h2s_x
 
-        def local(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat):
+        acid_x, droplet_x = self.lay.acid_x, self.lay.droplet_x
+
+        def local(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, aer):
             x = self._full(y, c, f)
             rf, rr = self._rates(x, kf, kr)
             net = rf - rr
@@ -118,6 +154,9 @@ class Kinetics:
             if nh3_x >= 0 and h2s_x >= 0:              # NH4SH condensation: the same sink for both
                 sink = tcond * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[0]
                 dy = dy.at[nh3_x].add(-sink).at[h2s_x].add(-sink)
+            if droplet_x >= 0:                        # H2SO4 gas <-> droplets; droplets rain out
+                into = droplet_exchange(y[acid_x], y[droplet_x], aer)[0]
+                dy = dy.at[acid_x].add(-into).at[droplet_x].add(into - aer[4] * y[droplet_x])
             return dy
 
         return local
@@ -150,7 +189,9 @@ class Kinetics:
 
         nh3_x, h2s_x = self.lay.nh3_x, self.lay.h2s_x
 
-        def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat):
+        acid_x, droplet_x = self.lay.acid_x, self.lay.droplet_x
+
+        def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, aer):
             x = self._full(y, c, f)
             a = [x[self.r[s]] for s in range(3)]
             b = [x[self.p[s]] for s in range(3)]
@@ -174,6 +215,10 @@ class Kinetics:
                 on = tcond * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[1]
                 for row in (nh3_x, h2s_x):
                     jac = jac.at[row, nh3_x].add(-on * y[h2s_x]).at[row, h2s_x].add(-on * y[nh3_x])
+            if droplet_x >= 0:
+                _, d_gas, d_drop = droplet_exchange(y[acid_x], y[droplet_x], aer)
+                jac = jac.at[acid_x, acid_x].add(-d_gas).at[acid_x, droplet_x].add(-d_drop)
+                jac = jac.at[droplet_x, acid_x].add(d_gas).at[droplet_x, droplet_x].add(d_drop - aer[4])
             return jac
 
         return jacobian
@@ -181,7 +226,8 @@ class Kinetics:
     def _args(self, y, c, f, J, rain, tcond, nsat):
         ksp = jnp.full(y.shape[0], jnp.inf) if self.ksp is None else self.ksp
         sat = jnp.full(y.shape, jnp.inf) if self.sat is None else self.sat
-        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat)
+        aer = jnp.ones((y.shape[0], 5)) if self.aerosol is None else self.aerosol
+        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat, aer)
 
     def _source(self, y, c, f, J, rain, tcond, nsat):
         return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat))

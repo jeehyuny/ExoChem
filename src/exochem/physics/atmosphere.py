@@ -212,6 +212,20 @@ def sulfur_saturation(atm: Atmosphere):
                                    liquid=(2.886561e9, -9.053832e5), solid=(2.700081e9, 3.262241e6))
 
 
+def sulfuric_acid_saturation(atm: Atmosphere):
+    """H2SO4 saturation density [cm-3] over a 75 wt% sulfuric acid solution.
+
+    Vapor pressure of the pure acid from Ayers et al. (1980) as corrected by Kulmala & Laaksonen (1990), lowered by
+    the chemical potential of H2SO4 in a 75 wt% solution (Giauque et al. 1960, measured at 25 C), in the form given
+    by Seinfeld & Pandis (2006); ported from EPACRIS.  The acid concentration is fixed.  Used only when
+    ``transport.h2so4_radius`` is 0; otherwise the droplets of :mod:`exochem.physics.aerosol` follow the humidity.
+    """
+    tl = atm.tl
+    ln_atm = (-11.9521 + 10156.0 * (-1.0 / tl + 1.0 / 360.0 + 0.38 / 545.0 * (1.0 + np.log(360.0 / tl) - 360.0 / tl))
+              - 3567.0 / (1.98726 * tl))
+    return np.exp(ln_atm) * 101325.0 / KBOLTZMANN / tl * 1e-6
+
+
 def water_saturation(atm: Atmosphere, reduction: float = 1.0):
     """H2O saturation density [cm-3] (saturation vapour pressure over liquid water above
     273.16 K, over ice below).

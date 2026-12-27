@@ -238,10 +238,21 @@ it only at the highest temperature are reported and left unchanged. Switch this 
 `chemistry.collision_limit`.
 
 **Condensation.** Water above its saturation density is removed at a rate set by `transport.aerosol_size`
-(`transport.saturation_reduction` scales the saturation density). NH3 (as ice or liquid) and S8 (as sulfur) condense in the same way wherever they exceed their saturation densities,
+(`transport.saturation_reduction` scales the saturation density). NH3 (as ice or liquid) and S8 (as sulfur) condense in the same way wherever they
+exceed their saturation densities,
 with the narrow ramp described below. NH3 and H2S are likewise removed as solid NH4SH where their
 product exceeds its equilibrium value (the sink rises over a
 narrow ramp, 1% either side of it, which keeps the time step from collapsing); this is on by default and switched off with `transport.nh4sh_condensation: false`.
+
+**Sulfuric acid droplets.** When H2SO4 is in the model, ExoChem adds a column `H2SO4aer`, the H2SO4 held in droplets;
+nothing has to be added to the species list. Gas above saturation goes into the droplets and the droplets evaporate
+where the air is below saturation. In each layer the acid concentration balances the local water vapor, which sets how
+much gas is released (activities from Zeleznik 1991), and the exchange rate follows from the number and size of the
+droplets. The droplets mix with the gas, fall, and stay where they reach the ground. `transport.h2so4_radius` (default
+1e-7 m) sets their size, which matters: large droplets fall fast and drain the sulfur from high altitudes.
+`transport.particle_rainout_days` (default 0, no rain) removes them below the tropopause; use about 4 for Earth. The
+number of seed droplets (5 cm-3) and the droplet density are fixed assumptions. `h2so4_radius: 0` switches the
+droplets off, and H2SO4 is then only removed above saturation over 75 wt% acid.
 
 ### Photolysis
 

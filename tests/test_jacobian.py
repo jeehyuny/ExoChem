@@ -5,8 +5,8 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from exochem.chemistry.kinetics import NH4SH_RAMP, Kinetics, Layout, nh4sh_excess
-from exochem.physics.atmosphere import KBOLTZMANN, ammonia_saturation, sulfur_saturation
+from exochem.chemistry.kinetics import NH4SH_RAMP, Kinetics, Layout, droplet_exchange, nh4sh_excess
+from exochem.physics.atmosphere import KBOLTZMANN, ammonia_saturation, sulfur_saturation, sulfuric_acid_saturation
 
 NSP, NL, NR, NP = 9, 4, 40, 7
 
@@ -97,6 +97,54 @@ def test_pure_condensation_jacobian(where):
     np.testing.assert_allclose(np.asarray(jac), np.asarray(cloud.jacobian_autodiff(*args)), rtol=1e-10, atol=1e-12)
 
 
+@pytest.mark.parametrize("supersaturation", [0.2, 0.999, 1.0, 5.0])   # evaporating, at saturation, condensing
+def test_droplet_exchange(supersaturation):
+    """Gas and droplets trade H2SO4 exactly, only rain removes it, and the Jacobian matches autodiff."""
+    kin, args = _random_problem(-1, 1)
+    acid = Kinetics(kin.net, Layout(**{**vars(kin.lay), "acid_x": 1, "droplet_x": 3}))
+    y = np.asarray(args[0]) * 1e3
+    args = (jnp.asarray(y), *args[1:])
+    rain, one = 0.3, np.ones(NL)
+    acid.aerosol = jnp.asarray(np.stack([y[:, 1] / supersaturation, 0.01 * one, 50.0 * one, 5.0 * one, rain * one], axis=1))
+    source, jac = acid.source_and_jacobian(*args)
+    change = np.asarray(source) - np.asarray(kin.source(*args))
+    np.testing.assert_allclose(change[:, 1] + change[:, 3], -rain * y[:, 3], rtol=1e-6)
+    assert np.allclose(np.delete(change, [1, 3], axis=1), 0.0)
+    np.testing.assert_allclose(np.asarray(jac), np.asarray(acid.jacobian_autodiff(*args)), rtol=1e-9, atol=1e-9)
+
+
+def test_evaporation_is_limited_by_the_droplets():
+    """Far below saturation the droplets lose what they hold, without cancellation errors, and empty ones lose nothing."""
+    aer = jnp.asarray([1e22, 1e-3, 1e7, 5.0, 0.0])
+    into = droplet_exchange(0.0, jnp.asarray([0.0, 1e8]), aer)[0]
+    assert abs(float(into[0])) < 1e-6
+    np.testing.assert_allclose(float(into[1]), -1e-3 * np.hypot(10.0, 5.0) * 1e8, rtol=1e-6)
+
+
+def test_droplet_thermodynamics():
+    """Zeleznik's table obeys Gibbs-Duhem; a droplet at 298 K with 1.8 % humidity is about 75 wt% acid; drier or
+    warmer air gives more concentrated acid and more H2SO4 gas."""
+    from exochem.physics import aerosol as ae
+    for t in (200.0, 250.0, 298.15):
+        x = 0.5 * (ae.X[:48] + ae.X[1:49])
+        residual = x * np.diff(ae._MU_ACID[t][:49]) + (1 - x) * np.diff(ae._MU_WATER[t])
+        assert np.abs(residual[5:]).max() < 2e-3             # the dilute end is too curved for this difference form
+    np.testing.assert_allclose(ae.water_vapor_pressure(273.16), 611.657, rtol=1e-3)
+    d = ae.Droplets([298.15, 298.15, 240.0], [1e3] * 3, 1e-7)
+    humidity = np.array([0.018, 1e-4, 1e-4])
+    saturation, per_particle, w = d.state(humidity * ae.water_vapor_pressure(d.T) / (KBOLTZMANN * d.T) * 1e-6)
+    assert 0.73 < w[0] < 0.77 and w[1] > 0.82
+    assert saturation[1] > 10 * saturation[0] and saturation[1] > 100 * saturation[2]
+    assert np.all(per_particle > 1e6) and np.all(d.settling_velocity(9.8) > 0)
+
+
+def test_sulfuric_acid_saturation_pressure():
+    """The values of the EPACRIS expression for 75 wt% acid."""
+    t = np.array([230.0, 288.0])
+    n = sulfuric_acid_saturation(SimpleNamespace(tl=t))
+    np.testing.assert_allclose(n * 1e6 * KBOLTZMANN * t, [1.38e-11, 9.18e-7], rtol=0.01)
+
+
 def test_ammonia_saturation_pressure():
     """Near the measured triple point (195.4 K, 6.1 kPa) and normal boiling point (239.8 K, 101 kPa)."""
     t = np.array([195.4, 239.8, 500.0])
@@ -110,3 +158,13 @@ def test_sulfur_saturation_pressure():
     t = np.array([150.0, 298.15])
     pa = sulfur_saturation(SimpleNamespace(tl=t)) * 1e6 * KBOLTZMANN * t
     assert pa[0] < 1e-15 and 2e-4 < pa[1] < 1e-3
+
+
+@pytest.mark.parametrize("saturation", [0.0, 1.0, 40.0, 1e6, 1e30])
+@pytest.mark.parametrize("particle", [0.0, 1e-3, 20.0, 1e8])
+def test_nothing_condenses_without_gas(saturation, particle):
+    """With no H2SO4 gas the droplets may evaporate but must never take gas up, at any density."""
+    aer = jnp.array([saturation, 4e-6, 1e6, 5.0, 0.0])
+    rate, d_gas, d_particle = droplet_exchange(0.0, particle, aer)
+    assert float(rate) <= 1e-30
+    assert np.isfinite([float(rate), float(d_gas), float(d_particle)]).all()

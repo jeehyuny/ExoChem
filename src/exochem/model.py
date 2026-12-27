@@ -16,6 +16,7 @@ from .config import Config
 from .constants import AMU, KBOLTZMANN
 from .io import tables
 from .physics import atmosphere as A
+from .physics.aerosol import SEED_NUMBER, Droplets
 from .physics.transport import build_transport
 
 
@@ -25,6 +26,20 @@ class State:
     y: np.ndarray   # solved species
     c: np.ndarray   # constant species
     f: np.ndarray   # photochemical-equilibrium species
+
+
+DROPLET = "H2SO4aer"      # H2SO4 held in droplets [molecules cm-3]; added by the model, not listed in the species file
+
+
+def _add_droplets(sp: tables.SpeciesTable) -> None:
+    """Append the droplet column to the species table: no chemistry, starts empty, deposits at the ground."""
+    sp.name.append(DROPLET)
+    sp.kind.append("X")
+    sp.std = np.append(sp.std, int(sp.std.max()) + 1)
+    sp.mass = np.append(sp.mass, 98.079)
+    sp.lower_type = np.append(sp.lower_type, 2)
+    for field in ("mix", "upper_flux", "dep_vel", "lower_flux"):
+        setattr(sp, field, np.append(getattr(sp, field), 0.0))
 
 
 class _ScaledPhotolysis:
@@ -48,6 +63,10 @@ class Model:
         from .chemistry.specieslist import ensure_species_list
         species_file, graphs = ensure_species_list(cfg)        # written from the mechanism files unless one is given
         self.species = sp = tables.load_species(species_file)
+        acid_in_model = any(n == "H2SO4" and k == "X" for n, k in zip(sp.name, sp.kind))
+        droplets = acid_in_model and cfg.transport.h2so4_radius > 0 and DROPLET not in sp.name
+        if droplets:
+            _add_droplets(sp)
         nsp = int(sp.std.max())
         self.nsp = nsp
         self.atm = atm = A.build_atmosphere(cfg)
@@ -70,13 +89,16 @@ class Model:
             water_x=water_x,
             nh3_x=int(np.where(self.names_x == "NH3")[0][0]) if (self.names_x == "NH3").any() else -1,
             h2s_x=int(np.where(self.names_x == "H2S")[0][0]) if (self.names_x == "H2S").any() else -1,
+            acid_x=int(np.where(self.names_x == "H2SO4")[0][0]) if droplets else -1,
+            droplet_x=int(np.where(self.names_x == DROPLET)[0][0]) if droplets else -1,
         )
 
         # ---- thermodynamics, reactions --------------------------------
         pth = cfg.paths
         if not (pth.rmg_yaml or pth.manual_yaml):
             raise ValueError("no reaction mechanism: set paths.rmg_yaml (and, if you have one, paths.manual_yaml)")
-        asm = assemble(read_species_rows(species_file), cfg.path(pth.rmg_yaml),
+        rows = [r for r in read_species_rows(species_file) if r[0] != DROPLET]     # droplets have no molecular graph
+        asm = assemble(rows, cfg.path(pth.rmg_yaml),
                        cfg.path(pth.rmg_species), cfg.path(pth.manual_yaml), cfg.path(pth.manual_species),
                        cfg.path(pth.photolysis_dir), graphs=graphs)
         if asm.report["no thermo"]:
@@ -118,8 +140,19 @@ class Model:
             / t.aerosol_size * 1e6)
         self.nsat = jnp.asarray(A.water_saturation(atm, t.saturation_reduction))
         sat = np.full((atm.nlayer, self.nx), np.inf)          # gases that condense as pure solids or liquids
-        for name, saturation in (("NH3", A.ammonia_saturation), ("S8", A.sulfur_saturation)):
+        for name, saturation in (("NH3", A.ammonia_saturation), ("S8", A.sulfur_saturation),
+                                 ("H2SO4", A.sulfuric_acid_saturation)):
             sat[:, self.names_x == name] = saturation(atm)[:, None]
+        self.droplets = None
+        if droplets:
+            sat[:, self.layout.acid_x] = np.inf                # H2SO4 goes into droplets instead of being removed
+            self.droplets = Droplets(atm.tl, atm.pl, t.h2so4_radius)
+            self.settling = self.droplets.settling_velocity(atm.gravity)
+            rain = np.zeros(atm.nlayer)
+            if t.particle_rainout_days > 0:
+                lower = atm.tl[:atm.nlayer // 2]
+                rain[:int(np.argmin(lower)) + 1] = 1.0 / (t.particle_rainout_days * 86400.0)
+            self._droplet_rain = rain
         self.kinetics.sat = jnp.asarray(sat)
         if t.nh4sh_condensation:
             self.kinetics.ksp = jnp.asarray(A.nh4sh_saturation(atm))
@@ -174,17 +207,42 @@ class Model:
         n = np.concatenate([np.asarray(st.y), np.asarray(st.c), np.asarray(st.f)], axis=1)
         mass = np.concatenate([sp.mass[self.ix], sp.mass[self.ic], sp.mass[self.if_]]).astype(float)
         names = np.array([sp.name[i] for i in (*self.ix, *self.ic, *self.if_)])
+        if self.droplets is not None:
+            n[:, self.layout.droplet_x] = 0.0                  # droplets are not part of the gas
         self.mmw = A.mean_molecular_mass(n, mass)
         bath = A.bath_gas_fractions(n, names)
         DM, dl = A.molecular_diffusion(self.cfg, self.atm, self.names_x, self.mass_x, self.mmw, bath)
         self.vesc = A.escape_velocity(self.cfg, self.atm, DM, self.std_x, self.names_x, self.mass_x, self.mmw, self.nsp)
         sp, ix = self.species, self.ix
+        vesc = np.array(self.vesc[self.std_x - 1])
+        if self.droplets is not None:                          # droplets mix with the gas, fall, and do not escape
+            p = self.layout.droplet_x
+            DM, dl = np.array(DM), np.array(dl)
+            DM[:, p] = dl[:, p] = vesc[p] = 0.0
         self.transport = build_transport(
-            self.atm, self.KE, DM, dl, self.vesc[self.std_x - 1],
+            self.atm, self.KE, DM, dl, vesc,
             sp.dep_vel[ix], sp.upper_flux[ix], sp.lower_flux[ix])
+        if self.droplets is not None:
+            self._settle()
+            self._update_droplets(st)
         T = self.transport
         self._tr = tuple(jnp.asarray(a) for a in (T.lower, T.diag, T.upper, T.source))
         self._fix_idx = jnp.asarray(np.where(self.fixed)[0])
+
+    def _settle(self) -> None:
+        """Add gravitational settling of the droplets to the transport matrix (first-order upwind)."""
+        p, v, dz, T = self.layout.droplet_x, self.settling, self.atm.thickl, self.transport
+        T.upper[:-1, p] += v[1:] / dz
+        T.diag[:, p] -= v / dz                                 # from the lowest layer they fall to the ground
+
+    def _update_droplets(self, st: State) -> None:
+        """Acid concentration and saturation of the droplets for the current water vapor."""
+        names = self.column_names()
+        water = self.full_density(st)[:, names.index("H2O")] if "H2O" in names else np.zeros(self.atm.nlayer)
+        saturation, per_particle, self.acid_weight_fraction = self.droplets.state(water)
+        self.kinetics.aerosol = jnp.asarray(np.stack(
+            [saturation, self.droplets.collision_coefficient(), per_particle,
+             np.full(self.atm.nlayer, SEED_NUMBER), self._droplet_rain], axis=1))
 
     # ------------------------------------------------------------------
     def _from_species_list(self) -> State:
@@ -208,10 +266,14 @@ class Model:
             cf = tables.read_concentration(rf)
             imp_mm = cf.P / KBOLTZMANN / cf.T * 1e-6           # file's own total density
             xx = cf.n / imp_mm[:, None] * atm.MM[:, None]      # rescale mixing ratios to this grid
+            if self.droplets is not None and xx.shape[1] == self.nsp - 1:     # written without droplets
+                xx = np.concatenate([xx, np.zeros((atm.nlayer, 1))], axis=1)
             st = State(y=xx[:, self.layout.xcols], c=xx[:, self.layout.ccols], f=xx[:, self.layout.fcols])
         elif imode == 0:
             from .equilibrium import equilibrium_state
             st = equilibrium_state(self)
+            if self.droplets is not None:
+                st.y[:, self.layout.droplet_x] = 0.0
         elif imode == 1:
             st = self._from_species_list()
         else:

@@ -71,6 +71,8 @@ class Transport:
     cloud_density: float = 1.0     # g/m3
     aerosol_size: float = 1.0e-7   # m (diameter)
     saturation_reduction: float = 1.0
+    h2so4_radius: float = 1.0e-7    # m, radius of the sulfuric acid droplets; 0 = no droplets
+    particle_rainout_days: float = 0.0   # lifetime of droplets below the tropopause; 0 = no rain
     nh4sh_condensation: bool = True   # NH3 + H2S -> NH4SH(s) where supersaturated
     # Recompute the mean molecular weight, H/H2 diffusion and escape from the current
     # composition every step. False freezes them at the initial composition (the C behaviour).
@@ -86,8 +88,8 @@ class Radiation:
     psurf_ab: float = 0.0
     psurf_em: float = 1.0
     delta_adjust: bool = True
-    tau_threshold: float = 10.0
-    tau_max: float = 1000.0
+    tau_threshold: float = 0.5
+    tau_max: float = 100.0
     diffuse: bool = True
     tdep_max: float = 300.0        # K, validity range of T-dep cross sections
     tdep_min: float = 200.0
@@ -449,6 +451,8 @@ DOC = {
     "transport.cloud_density": "Cloud water density for rainout [g/m3].",
     "transport.aerosol_size": "Condensed particle diameter [m]; sets how fast supersaturated gas condenses.",
     "transport.saturation_reduction": "Multiplier on the water saturation vapour pressure.",
+    "transport.h2so4_radius": "Radius [m] of the sulfuric acid droplets that H2SO4 condenses into and evaporates from; their acid concentration follows the local humidity.  0: no droplets, H2SO4 above saturation over 75 wt% acid is just removed.",
+    "transport.particle_rainout_days": "Lifetime [days] of the droplets below the tropopause, where rain removes them (Earth: about 4).  0: no rain.",
     "transport.nh4sh_condensation": "true: remove NH3 and H2S as NH4SH solid wherever n(NH3) n(H2S) exceeds its equilibrium value (cold, deep clouds of giant planets).",
     "transport.dynamic_composition": "true: update the mean molecular weight, H/H2 diffusion and escape every step from the current composition; false: freeze them at the initial composition (C behaviour).",
     # radiation

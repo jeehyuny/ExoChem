@@ -4,7 +4,7 @@
 
 ``species_adjacency.txt`` comes from ``exochem export-species <config>``: RMG-format adjacency lists
 separated by blank lines, each starting with the species name.  The output has one line per species,
-``name  sigma[angstrom]  epsilon[K]  mass[amu]``, read by ``exochem check-collisions``.
+``name  sigma[angstrom]  epsilon[K]  mass[amu]  # source``, read by ``exochem check-collisions``.
 Species RMG cannot estimate get sigma = epsilon = 0 and are skipped by the check.
 """
 import sys
@@ -30,10 +30,12 @@ def main(adj_path, out_path):
             tr = db.transport.get_transport_properties(spc)[0]
             sigma, eps = tr.sigma.value_si * 1e10, tr.epsilon.value_si / KB_J_PER_MOL_K
             mass = spc.molecule[0].get_molecular_weight() * 1e3
+            source = " ".join(str(tr.comment).split())
         except Exception as e:                                  # estimation failed: leave out of the check
             bad.append(f"{name.strip()}: {e}")
             sigma = eps = mass = 0.0
-        lines.append(f"{name.strip():16s} {sigma:10.5f} {eps:10.3f} {mass:10.4f}")
+            source = "not estimated"
+        lines.append(f"{name.strip():16s} {sigma:10.5f} {eps:10.3f} {mass:10.4f}   # {source}")
     open(out_path, "w").write("\n".join(lines) + "\n")
     print(f"wrote {len(blocks)} species to {out_path}; {len(bad)} could not be estimated")
     for m in bad:
