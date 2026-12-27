@@ -193,12 +193,15 @@ class Spectrum:
     platon_python: str = ""                # Python interpreter that has PLATON installed; empty = the current one
     resolution: float = 200.0              # resolving power of the output spectrum (log-spaced bins)
     mass_kg: float = 0.0                   # planet mass for PLATON [kg]; 0 = planet.mass_kg
-    radius_1bar_m: float = 0.0             # planet radius at 1 bar for PLATON [m]; 0 = found from the model result
+    radius_1bar_m: float = 0.0             # planet radius at 1 bar for PLATON [m]; 0 = planet.radius_m
     scattering_factor: float = 1.0         # PLATON haze/Rayleigh scattering: cross section = factor * Rayleigh at the reference wavelength (0 = off)
     scattering_slope: float = 4.0          # wavelength dependence, cross section ~ wavelength^-slope (4 = Rayleigh)
     scattering_ref_um: float = 1.0         # reference wavelength [um]
     observation: str = ""                  # CSV of a measured transit spectrum to compare with (transit only)
-    fit_offset: bool = True                # shift the model by one constant so that its mean equals the mean of the data
+    observation_columns: dict = field(default_factory=dict)   # what -> column name, if the names are not recognised
+    observation_units: str = ""            # fraction, percent or ppm, if the file does not say
+    fit_offset: bool = True                # shift the model so that its mean equals the data's (each instrument separately)
+    fit_haze: bool = False                 # fit scattering_factor and scattering_slope to the observation
     remove: tuple = ()                     # molecules to switch off, one at a time, to show their contribution
 
 
@@ -516,12 +519,15 @@ DOC = {
     "spectrum.t_star": "Effective temperature of the star [K]. Required for the spectrum.",
     "spectrum.platon_python": "Python interpreter of the environment where PLATON is installed (PLATON is GPL-3.0 and is only called, not included),\ne.g. ~/miniforge3/envs/platon/bin/python. Empty = the Python that runs exochem, which then needs PLATON itself.",
     "spectrum.mass_kg": "Planet mass given to PLATON [kg]. 0 = planet.mass_kg. Set it when the measured mass differs from the one the model used.",
-    "spectrum.radius_1bar_m": "Planet radius at 1 bar given to PLATON [m] (the radius PLATON calls the reference radius). 0 = planet.radius_m (the bottom of the grid) plus the altitude of the 1 bar level taken from the model result.",
+    "spectrum.radius_1bar_m": "Planet radius at 1 bar given to PLATON [m] (the radius PLATON calls the reference radius). 0 (default) = planet.radius_m, used as it is.",
     "spectrum.scattering_factor": "PLATON scattering (haze) strength: the cross section is this factor times the H2 Rayleigh cross section at scattering_ref_um. 1 = plain Rayleigh; 0 switches scattering off.",
     "spectrum.scattering_slope": "How the scattering cross section falls with wavelength, ~ wavelength^-slope. 4 = Rayleigh; smaller values are flatter (larger particles).",
     "spectrum.scattering_ref_um": "Wavelength [um] at which scattering_factor is defined.",
-    "spectrum.observation": "CSV file of a measured transmission spectrum to compare with, with the columns wavelength [um], wavelength_error [um, half the bin width], rp^2 (transit depth) and rp^2_error. The model is computed in exactly these wavelength bins. Results: Spectrum_compare.dat and plots/spectrum_compare.png.",
-    "spectrum.fit_offset": "true: add one constant to the model so that its mean over the data equals the mean of the data (the reference radius is usually uncertain, and a radius error only moves the whole spectrum up or down). The offset is reported. false: compare as calculated.",
+    "spectrum.observation": "File with a measured transmission spectrum to compare with. The model is computed in exactly its wavelength bins. Common column names are recognised (see docs/spectrum.md). Results: Spectrum_compare.dat and plots/spectrum_compare.png.",
+    "spectrum.observation_columns": "Only for column names that are not recognised: what each column is, e.g. {wavelength: lam, bin_low: lmin, bin_high: lmax, depth: tdepth, error: sig}. Entries: wavelength, half_width, full_width, bin_low, bin_high, depth, rp_rs, error, error_low, error_high, instrument.",
+    "spectrum.observation_units": "Unit of the depth and its errors: fraction, percent or ppm. Only needed if the file does not state it, e.g. as depth_ppm or depth (%).",
+    "spectrum.fit_offset": "true: add one constant to the model, for each instrument in the data, so that its mean over that instrument's points equals the mean of the data (the reference radius is uncertain, and instruments differ in their zero point). The offsets are reported. false: compare as calculated.",
+    "spectrum.fit_haze": "true: fit scattering_factor and scattering_slope to the observation (their values above are then ignored). Takes many PLATON runs. The fitted values are written in Spectrum_compare.dat. Whenever there is a haze (fitted, or set above), a clear-atmosphere version is written too (Spectrum_compare_clear.dat, plots/spectrum_compare_clear.png).",
     "spectrum.remove": "Molecules to switch off one at a time, e.g. [CO2, CH4, H2O], to show how much each contributes to the spectrum (drawn as extra curves).",
     "spectrum.resolution": "Resolving power (wavelength / bin width) of the spectrum files and figure; PLATON's own grid is much finer.",
     "plots.structures": "true: draw the molecular structure of every species of the model into Species_structures.pdf in the output directory at the start of each run\n(a dot is an unpaired electron; hydrogens are written in the atom label).\nThe same file can be written without running: exochem structures config.yaml.",
@@ -544,7 +550,9 @@ _ALWAYS = {
     ("transport", "kzz"), ("transport", "kzz_file"),
     ("solver", "imode"), ("solver", "tol"),
     ("plots", "every"), ("plots", "dpi"), ("plots", "y_from_tp"), ("plots", "rate_species"), ("plots", "rate_transport"), ("plots", "structures"),
-    ("spectrum", "kinds"), ("spectrum", "star_radius_rsun"), ("spectrum", "t_star"), ("spectrum", "platon_python"), ("spectrum", "observation"), ("spectrum", "remove"),
+    ("spectrum", "kinds"), ("spectrum", "star_radius_rsun"), ("spectrum", "t_star"), ("spectrum", "platon_python"), ("spectrum", "observation"),
+    ("spectrum", "observation_columns"), ("spectrum", "observation_units"),
+    ("spectrum", "fit_haze"), ("spectrum", "remove"),
     ("evolution", "species"), ("evolution", "pressure_pa"), ("evolution", "every"),
     ("tp_profile", "source"), ("tp_profile", "picaso_file"), ("tp_profile", "pressure_bottom_pa"),
     ("tp_profile", "pressure_top_pa"), ("tp_profile", "rows"),

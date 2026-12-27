@@ -109,7 +109,8 @@ per reaction, so raise `jobs` to run several at once.
 reaction's share and absolute rate, at one pressure or integrated over the column.
 
 **Spectra** need PLATON installed separately; set `spectrum.platon_python` to its Python interpreter, and
-`spectrum.star_radius_rsun` and `spectrum.t_star`.
+`spectrum.star_radius_rsun` and `spectrum.t_star`. A transmission spectrum can be compared with data; see [spectrum.md](spectrum.md) and the
+notebook `examples/Transmission_Spectra_Simulator.ipynb`.
 
 ## 4. Inputs
 

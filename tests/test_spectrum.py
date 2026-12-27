@@ -1,17 +1,8 @@
 import numpy as np
 import pytest
 
-from exochem.spectrum import bin_spectrum, radius_at_pressure, read_result
-
-
-def test_radius_at_one_bar_adds_the_altitude():
-    p = np.array([4e7, 1e6, 1e5, 1e3, 1.0])
-    z = np.array([0.0, 800.0, 1500.0, 3000.0, 6000.0])
-    assert radius_at_pressure(6.0e7, z, p, 1e5) == pytest.approx(6.0e7 + 1.5e6)
-    mid = radius_at_pressure(6.0e7, z, p, 1e4)                      # between 1e5 and 1e3 Pa: log interpolation
-    assert 6.0e7 + 1.5e6 < mid < 6.0e7 + 3.0e6
-    with pytest.raises(ValueError):
-        radius_at_pressure(6.0e7, z, p, 1e9)
+from exochem.observation import read_observation
+from exochem.spectrum import bin_spectrum, compare_with_observation, read_result
 
 
 def test_bins_have_the_requested_resolving_power():
@@ -31,28 +22,38 @@ def test_result_is_read_as_mixing_ratios(tmp_path):
     assert np.allclose(r["pressure"], [1e5, 1e4])
 
 
-def test_read_observation_and_offset(tmp_path):
-    from exochem.spectrum import compare_with_observation, read_observation
+def _write(tmp_path, text):
+    f = tmp_path / "obs.txt"
+    f.write_text(text)
+    return f
 
-    f = tmp_path / "obs.csv"
-    f.write_text("wavelength,wavelength_error,rp^2,rp^2_error\n3.0,0.01,0.0064,0.0001\n2.9,0.01,0.0062,0.0001\n"
-                 "3.1,0.01,0.0066,0.0\n")                       # the last row has a zero error and is dropped
-    wl, hw, depth, err = read_observation(f)
-    assert list(wl) == [2.9, 3.0] and np.allclose(depth, [0.0062, 0.0064])
+
+def test_read_observation_and_offset(tmp_path):
+    f = _write(tmp_path, "wavelength,wavelength_error,rp^2,rp^2_error\n3.0,0.01,0.0064,0.0001\n2.9,0.01,0.0062,0.0001\n"
+                         "3.1,0.01,0.0066,0.0\n")                  # the last row has a zero error and is dropped
+    o = read_observation(f)
+    assert list(o.wavelength) == [2.9, 3.0] and np.allclose(o.depth, [0.0062, 0.0064])
+    assert "1 rows dropped" in o.summary and o.instruments == [""]
     model = np.array([0.0060, 0.0062])
-    off, shifted, chi2, red = compare_with_observation(wl, hw, depth, err, model, True)
-    assert np.isclose(off, 0.0002) and np.allclose(shifted, depth) and chi2 < 1e-9
-    off0, _, chi20, red0 = compare_with_observation(wl, hw, depth, err, model, False)
-    assert off0 == 0.0 and np.isclose(chi20, 2 * (0.0002 / 0.0001) ** 2) and np.isclose(red0, chi20 / 2)
+    off, shifted, chi2, red = compare_with_observation(o.depth, o.error, model, True)
+    assert np.allclose(off, 0.0002) and np.allclose(shifted, o.depth) and chi2 < 1e-9
+    off0, _, chi20, red0 = compare_with_observation(o.depth, o.error, model, False)
+    assert np.all(off0 == 0.0) and np.isclose(chi20, 2 * (0.0002 / 0.0001) ** 2) and np.isclose(red0, chi20 / 2)
+
+
+def test_every_instrument_gets_its_own_offset():
+    obs = np.array([0.0062, 0.0064, 0.0070, 0.0072])
+    model = np.array([0.0060, 0.0062, 0.0060, 0.0062])
+    inst = np.array(["B", "B", "A", "A"])
+    off, shifted, chi2, red = compare_with_observation(obs, np.full(4, 1e-4), model, True, inst)
+    assert np.allclose(off, [2e-4, 2e-4, 1e-3, 1e-3]) and np.allclose(shifted, obs) and chi2 < 1e-9
 
 
 def test_read_observation_needs_the_columns(tmp_path):
-    from exochem.spectrum import read_observation
-
-    f = tmp_path / "bad.csv"
-    f.write_text("wavelength,depth\n3.0,0.006\n")
-    with pytest.raises(SystemExit):
-        read_observation(f)
+    with pytest.raises(SystemExit, match="depth or rp_rs"):
+        read_observation(_write(tmp_path, "wavelength,wavelength_error,flux\n3.0,0.01,0.006\n"))
+    with pytest.raises(SystemExit, match="wavelength bins"):
+        read_observation(_write(tmp_path, "wavelength,depth_ppm,depth_err_ppm\n3.0,6000,50\n"))
 
 
 def test_platon_names_follow_the_structure_not_the_label():
@@ -82,3 +83,46 @@ def test_worker_uses_the_label_only_where_the_structure_cannot_decide():
     assert platon_key("HCN", "?", molecules, known) == "HCN"       # structure unknown: by name
     assert platon_key("Added", "", molecules, known) == "Added"    # opacity added by the user, not in the table
     assert platon_key("S", "S", molecules, known) == ""            # identified, but PLATON has no opacity
+
+
+def test_read_observation_in_ppm_with_bin_edges(tmp_path):
+    head = "wave\twaveMin\twaveMax\tyval\tyerrLow\tyerrUpp\n"
+    o = read_observation(_write(tmp_path, head + "3.0\t2.9\t3.1\t6400\t100\t120\n"))
+    assert np.allclose([o.wavelength[0], o.half_width[0], o.depth[0], o.error[0]], [3.0, 0.1, 0.0064, 0.00011])
+    with pytest.raises(SystemExit, match="not plausible"):     # fractions where ppm are expected
+        read_observation(_write(tmp_path, head + "3.0\t2.9\t3.1\t0.0064\t0.0001\t0.0001\n"))
+
+
+def test_units_and_widths_are_read_from_the_header(tmp_path):
+    o = read_observation(_write(tmp_path, "# from a paper\nwave (nm)  full_width (nm)  depth (%)  err (%)  instrument\n"
+                                          "3000 20 0.64 0.01 NIRSpec\n900 20 0.62 0.01 NIRISS\n"))
+    assert np.allclose(o.wavelength, [0.9, 3.0]) and np.allclose(o.half_width, 0.01)
+    assert np.allclose(o.depth, [0.0062, 0.0064]) and o.instruments == ["NIRISS", "NIRSpec"]
+
+
+def test_header_in_a_comment_and_radius_ratio(tmp_path):
+    o = read_observation(_write(tmp_path, "# wave,half_width,rp_rs,error\n3.0,0.01,0.08,0.001\n"))
+    assert np.isclose(o.depth[0], 0.0064) and np.isclose(o.error[0], 2 * 0.08 * 0.001)
+
+
+def test_unit_is_never_guessed_and_columns_can_be_named(tmp_path):
+    f = _write(tmp_path, "lam,lmin,lmax,tdepth,sig\n3.0,2.9,3.1,0.29,0.01\n")
+    names = {"bin_low": "lmin", "bin_high": "lmax", "depth": "tdepth", "error": "sig"}
+    with pytest.raises(SystemExit, match="observation_units"):
+        read_observation(f, names)
+    assert np.isclose(read_observation(f, names, "percent").depth[0], 0.0029)
+    with pytest.raises(SystemExit, match="no single column"):
+        read_observation(f, {**names, "depth": "missing"}, "percent")
+
+
+def test_haze_fit_recovers_the_parameters_despite_an_offset():
+    from exochem._platon_worker import fit_haze
+
+    wl = np.linspace(0.6, 5.0, 60)
+
+    def model(factor, slope):
+        return 0.003 + 2e-6 * np.log(1 + factor * wl ** -slope)
+
+    err = np.full(wl.size, 1e-6)
+    factor, slope = fit_haze(model, model(100.0, 2.0) + 3e-4, err, True)
+    assert factor == pytest.approx(100.0, rel=0.02) and slope == pytest.approx(2.0, rel=0.02)

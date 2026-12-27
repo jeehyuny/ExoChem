@@ -11,15 +11,14 @@ Species are matched to PLATON's names by their molecular structure, not by their
 
 Inputs, all from the output directory of the run and the configuration: ``Concentration.dat`` (temperature,
 pressure and number densities), the planet mass and radius, and the star radius and temperature
-(``spectrum.star_radius_rsun``, ``spectrum.t_star``).  PLATON defines the planet radius at 1 bar, whereas
-``planet.radius_m`` is the radius at the bottom of the model grid, so the radius at 1 bar is found from the
-altitude column of the result.
+(``spectrum.star_radius_rsun``, ``spectrum.t_star``).  ``planet.radius_m`` is given to PLATON as it is, as the
+radius at 1 bar (``spectrum.radius_1bar_m`` replaces it).
 
 Results: ``<out_dir>/Spectrum_transit.dat`` and ``Spectrum_eclipse.dat`` (wavelength [um], depth) binned to
 ``spectrum.resolution``, and ``plots/spectrum.png``.
 
-Comparison with a measurement (``spectrum.observation``): the transit spectrum is calculated in exactly the wavelength
-bins of the data, an optional constant offset is fitted, and ``Spectrum_compare.dat`` and
+Comparison with a measurement (``spectrum.observation``, read by ``exochem.observation``): the transit spectrum is
+calculated in exactly the wavelength bins of the data, an optional constant offset is fitted for each instrument, and ``Spectrum_compare.dat`` and
 ``plots/spectrum_compare.png`` hold the data, the model, the residuals and, for every molecule in ``spectrum.remove``,
 the model without that molecule.
 """
@@ -34,9 +33,9 @@ import numpy as np
 
 from .chemistry.species import Adjacency, Atom
 from .chemistry.specieslist import build_species
+from .observation import read_observation
 
 R_SUN = 6.957e8                  # [m]
-P_REF = 1.0e5                    # [Pa] PLATON's reference pressure for the planet radius
 
 
 # PLATON name -> (spin multiplicity, atoms, bonded atom pairs) of the molecule it has opacity for (ground state).
@@ -98,24 +97,13 @@ def _structures(cfg, log) -> dict:
 
 
 def read_result(path) -> dict:
-    """Temperature, pressure, altitude and mixing ratios of a Concentration.dat, bottom layer first."""
+    """Temperature, pressure and mixing ratios of a Concentration.dat, bottom layer first."""
     with open(path) as f:
         head = f.readline().split()
     a = np.loadtxt(path, skiprows=2)
     n = a[:, 5:]
-    return dict(names=head[5:], z_km=a[:, 0], temperature=a[:, 3], pressure=a[:, 4],
+    return dict(names=head[5:], temperature=a[:, 3], pressure=a[:, 4],
                 mixing_ratio=n / n.sum(1, keepdims=True))
-
-
-def radius_at_pressure(radius_bottom_m: float, z_km, pressure, p_ref: float = P_REF) -> float:
-    """Planet radius [m] where the pressure is ``p_ref``: the radius at the bottom of the grid plus the altitude
-    there (interpolated in log pressure).  Raises if the model does not reach ``p_ref``."""
-    p = np.asarray(pressure)
-    if not (p.min() <= p_ref <= p.max()):
-        raise ValueError(f"the model spans {p.min():.3g}-{p.max():.3g} Pa and does not reach the reference pressure "
-                         f"{p_ref:.3g} Pa of PLATON")
-    o = np.argsort(p)
-    return radius_bottom_m + 1e3 * float(np.interp(np.log(p_ref), np.log(p[o]), np.asarray(z_km)[o]))
 
 
 def bin_spectrum(wl_um, depth, resolution: float):
@@ -134,31 +122,21 @@ def bin_spectrum(wl_um, depth, resolution: float):
     return np.array(xs), np.array(ys)
 
 
-def read_observation(path):
-    """A measured transit spectrum: ``(wavelength [um], half bin width [um], depth, error)`` sorted by wavelength.
+def compare_with_observation(obs, err, model, fit_offset: bool, instrument=None, n_fitted: int = 0):
+    """Offsets and reduced chi-square of ``model`` against the data.
 
-    The CSV needs the columns ``wavelength``, ``wavelength_error`` (half the bin width), ``rp^2`` and ``rp^2_error``.
+    Every instrument gets its own offset (mean of its data minus mean of the model there), applied only if
+    ``fit_offset``.  The degrees of freedom are reduced by the number of offsets and by ``n_fitted`` other fitted
+    parameters.  Returns ``(offset of every point, shifted model, chi2, reduced chi2)``.
     """
-    import csv
-
-    with open(path, newline="") as f:
-        rows = list(csv.DictReader(f))
-    need = ("wavelength", "wavelength_error", "rp^2", "rp^2_error")
-    if not rows or any(k not in rows[0] for k in need):
-        raise SystemExit(f"{path}: expected the columns {', '.join(need)}")
-    a = np.array([[float(r[k]) for k in need] for r in rows])
-    a = a[np.argsort(a[:, 0])]
-    ok = np.isfinite(a).all(axis=1) & (a[:, 3] > 0)
-    return tuple(a[ok, i] for i in range(4))
-
-
-def compare_with_observation(wl, hw, obs, err, model, fit_offset: bool):
-    """Offset and reduced chi-square of ``model`` against the data.  The offset (mean of the data minus mean of the
-    model) is applied only if ``fit_offset``; the degrees of freedom are reduced by one when it is."""
-    offset = float(np.mean(obs) - np.mean(model)) if fit_offset else 0.0
+    group = np.zeros(len(obs), int) if instrument is None else np.unique(np.asarray(instrument), return_inverse=True)[1]
+    offset = np.zeros(len(obs))
+    if fit_offset:
+        for g in np.unique(group):
+            offset[group == g] = np.mean(obs[group == g] - model[group == g])
     shifted = model + offset
     chi2 = float(np.sum(((obs - shifted) / err) ** 2))
-    dof = max(1, len(obs) - (1 if fit_offset else 0))
+    dof = max(1, len(obs) - (len(np.unique(group)) if fit_offset else 0) - n_fitted)
     return offset, shifted, chi2, chi2 / dof
 
 
@@ -176,17 +154,17 @@ def run_spectrum(cfg, star_radius_rsun=None, t_star=None, platon_python=None, ve
     if not res_file.exists():
         raise SystemExit(f"no model result: {res_file} does not exist (run the model first)")
     r = read_result(res_file)
-    if s.radius_1bar_m > 0:
-        r_ref = s.radius_1bar_m
-        log(f"[exochem] planet radius at 1 bar: {r_ref / 1e3:.0f} km (spectrum.radius_1bar_m)")
-    else:
-        r_ref = radius_at_pressure(cfg.planet.radius_m, r["z_km"], r["pressure"])
-        log(f"[exochem] planet radius at 1 bar: {r_ref / 1e3:.0f} km (bottom of the grid: {cfg.planet.radius_m / 1e3:.0f} km)")
+    r_ref = s.radius_1bar_m or cfg.planet.radius_m
+    log(f"[exochem] planet radius given to PLATON: {r_ref / 1e3:.0f} km")
     mass = s.mass_kg if s.mass_kg > 0 else cfg.planet.mass_kg
     keys = platon_names(r["names"], _structures(cfg, log))
-    obs = read_observation(cfg.path(s.observation)) if s.observation else None
+    obs = read_observation(cfg.path(s.observation), s.observation_columns, s.observation_units) if s.observation else None
+    if obs is not None:
+        log(f"[exochem] data: {obs.summary}")
     if obs is not None and "transit" not in s.kinds:
         raise SystemExit("spectrum.observation is a transmission spectrum: add transit to spectrum.kinds")
+    if s.fit_haze and obs is None:
+        raise SystemExit("spectrum.fit_haze needs spectrum.observation to fit to")
 
     py = platon_python or s.platon_python or sys.executable
     py = str(Path(py).expanduser())
@@ -194,8 +172,12 @@ def run_spectrum(cfg, star_radius_rsun=None, t_star=None, platon_python=None, ve
     with tempfile.TemporaryDirectory() as tmp:
         extra_in = {}
         if obs is not None:
-            wl_o, hw_o = obs[0], obs[1]
+            wl_o, hw_o = obs.wavelength, obs.half_width
             extra_in["bins_m"] = np.column_stack([wl_o - hw_o, wl_o + hw_o]) * 1e-6
+            if s.fit_haze:
+                log("[exochem] fitting the haze to the data (many PLATON runs, this takes longer) ...")
+                extra_in.update(data=obs.depth, data_error=obs.error, fit_offset=s.fit_offset,
+                                data_group=np.unique(obs.instrument, return_inverse=True)[1])
         np.savez(Path(tmp) / "input.npz", names=np.array(r["names"]), platon_names=np.array(keys),
                  molecules=np.array(list(_MOLECULES)), pressure=r["pressure"],
                  temperature=r["temperature"], mixing_ratio=r["mixing_ratio"], kinds=np.array(list(s.kinds)),
@@ -208,13 +190,29 @@ def run_spectrum(cfg, star_radius_rsun=None, t_star=None, platon_python=None, ve
             raise SystemExit(f"PLATON failed with {py}:\n{tail}\n(install PLATON in that environment, or set "
                              "spectrum.platon_python to a Python that has it)")
         raw = {k: np.load(Path(tmp) / f"{k}.npy") for k in s.kinds}
-        without = {p.stem.split("_without_", 1)[1]: np.load(p)[:, 1] for p in Path(tmp).glob("transit_without_*.npy")}
+        def removed(stem):
+            return {p.stem.split("_without_", 1)[1]: np.load(p)[:, 1] for p in Path(tmp).glob(f"{stem}_without_*.npy")}
+
+        without, without_clear = removed("transit"), removed("transit_clear")
+        clear = np.load(Path(tmp) / "transit_clear.npy") if (Path(tmp) / "transit_clear.npy").exists() else None
         report = (Path(tmp) / "worker_report.txt").read_text()
+        haze = np.load(Path(tmp) / "haze.npy") if (Path(tmp) / "haze.npy").exists() else None
     log(report.rstrip())
+    if haze is not None and (haze[1] < 0.01 or haze[1] > 7.99 or not -1.99 < np.log10(haze[0]) < 7.99):
+        log("[exochem] note: a fitted haze value is at the edge of its range, so the data hardly constrain it")
 
     results = {}
     if obs is not None:
-        results["compare"] = _write_comparison(cfg, obs, raw["transit"][:, 1], without, log)
+        results["compare"] = _write_comparison(cfg, obs, raw["transit"][:, 1], without, log, haze)
+        if clear is not None:                       # the same comparison without the haze, with its own offsets
+            results["compare_clear"] = _write_comparison(cfg, obs, clear[:, 1], without_clear, log, suffix="_clear")
+        else:                                       # the main result is already clear: remove an old _clear version
+            for old in (out / "Spectrum_compare_clear.dat", out / "plots" / "spectrum_compare_clear.png"):
+                old.unlink(missing_ok=True)
+    if clear is not None:
+        raw["transit_clear"] = clear
+    elif "transit" in raw:
+        (out / "Spectrum_transit_clear.dat").unlink(missing_ok=True)
     for kind, a in raw.items():
         wl, d = bin_spectrum(a[:, 0] * 1e6, a[:, 1], s.resolution)
         results[kind] = (wl, d)
@@ -224,53 +222,72 @@ def run_spectrum(cfg, star_radius_rsun=None, t_star=None, platon_python=None, ve
             f.write("# wavelength [um]\tdepth [fraction of the stellar flux]\n")
             f.writelines(f"{x:.6f}\t{y:.8e}\n" for x, y in zip(wl, d))
         log(f"[exochem] wrote {path}")
-    plot_spectra({k: v for k, v in results.items() if k != "compare"}, out / "plots" / "spectrum.png", cfg.name,
-                 dpi=cfg.plots.dpi)
+    plot_spectra({k: v for k, v in results.items() if k in s.kinds}, out / "plots" / "spectrum.png", cfg.name,
+                 dpi=cfg.plots.dpi, clear=results.get("transit_clear"))
     (out / "Spectrum_report.txt").write_text(report)
     return results
 
 
-def _write_comparison(cfg, obs, model, without: dict, log):
-    """Write ``Spectrum_compare.dat`` and ``plots/spectrum_compare.png`` for a model in the bins of ``obs``."""
+def _write_comparison(cfg, obs, model, without: dict, log, haze=None, suffix: str = ""):
+    """Write ``Spectrum_compare<suffix>.dat`` and ``plots/spectrum_compare<suffix>.png`` for a model in the bins of
+    ``obs``; ``suffix`` is "" or "_clear" (no haze)."""
     s, out = cfg.spectrum, cfg.out_dir
-    wl, hw, depth, err = obs
+    wl, hw, depth, err = obs.wavelength, obs.half_width, obs.depth, obs.error
     if model.shape != depth.shape:
         raise SystemExit(f"PLATON returned {model.shape[0]} bins for {depth.shape[0]} data points")
-    offset, shifted, chi2, red = compare_with_observation(wl, hw, depth, err, model, s.fit_offset)
+    offset, shifted, chi2, red = compare_with_observation(depth, err, model, s.fit_offset, obs.instrument,
+                                                          n_fitted=0 if haze is None else len(haze))
+    per_instrument = {n: float(offset[obs.instrument == n][0]) for n in obs.instruments}
+    offsets = ", ".join(f"{n + ' ' if n else ''}{v:+.4e}" for n, v in per_instrument.items())
     names = sorted(without)
-    path = out / "Spectrum_compare.dat"
+    fitted = "" if haze is None else f"; fitted haze: scattering_factor {haze[0]:.4g}, scattering_slope {haze[1]:.3f}"
+    path = out / f"Spectrum_compare{suffix}.dat"
     with open(path, "w") as f:
-        f.write(f"# transit spectrum vs {s.observation}; model offset {offset:.6e}; chi2 {chi2:.2f}; reduced chi2 {red:.3f}\n")
-        f.write("# wavelength[um]\thalf_bin[um]\tdata\tdata_error\tmodel\t" + "\t".join(f"without_{n}" for n in names) + "\n")
+        f.write(f"# transit spectrum vs {s.observation}; model offset {offsets}; chi2 {chi2:.2f}; reduced chi2 {red:.3f}{fitted}\n")
+        f.write("# wavelength[um]\thalf_bin[um]\tdata\tdata_error\tmodel\toffset" + "".join(f"\twithout_{n}" for n in names) + "\n")
         for i in range(len(wl)):
-            f.write(f"{wl[i]:.6f}\t{hw[i]:.6f}\t{depth[i]:.8e}\t{err[i]:.8e}\t{shifted[i]:.8e}"
-                    + "".join(f"\t{without[n][i] + offset:.8e}" for n in names) + "\n")
+            f.write(f"{wl[i]:.6f}\t{hw[i]:.6f}\t{depth[i]:.8e}\t{err[i]:.8e}\t{shifted[i]:.8e}\t{offset[i]:.8e}"
+                    + "".join(f"\t{without[n][i] + offset[i]:.8e}" for n in names) + "\n")
     log(f"[exochem] wrote {path}")
-    log(f"[exochem] vs data: offset {offset:+.4e} ({'fitted' if s.fit_offset else 'not applied'}), "
-        f"chi2 {chi2:.1f} for {len(wl)} points, reduced chi2 {red:.2f}")
-    plot_comparison(out / "plots" / "spectrum_compare.png", wl, hw, depth, err, shifted,
-                    {n: without[n] + offset for n in names}, red, cfg.name, dpi=cfg.plots.dpi)
+    log(f"[exochem] {'clear atmosphere (no haze)' if suffix else 'model'} vs data: offset {offsets} ({'fitted' if s.fit_offset else 'not applied'}), "
+        f"chi2 {chi2:.1f} for {len(wl)} points, reduced chi2 {red:.2f}{fitted}")
+
+    # one continuous model curve in the figure: the data of the other instruments are moved onto the first one's offset
+    reference = per_instrument[obs.instruments[0]]
+    move = offset - reference
+    labels = {n: (n or "data") + (f" (moved {-(v - reference) * 1e6:+.0f} ppm)" if v != reference else "")
+              for n, v in per_instrument.items()}
+    plot_comparison(out / "plots" / f"spectrum_compare{suffix}.png", wl, hw, depth - move, err, model + reference,
+                    {n: without[n] + reference for n in names}, red,
+                    cfg.name + (", clear atmosphere (no haze)" if suffix else ""), dpi=cfg.plots.dpi,
+                    groups={labels[n]: obs.instrument == n for n in obs.instruments})
     return wl, shifted
 
 
 def plot_comparison(path, wl, hw, depth, err, model, without: dict, reduced_chi2: float, title: str = "",
-                    dpi: int = 600) -> None:
+                    dpi: int = 600, groups: dict | None = None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    groups = groups or {"data": np.ones(len(wl), bool)}
+    styles = [(m, c) for m, c in zip("osD^vP*X", ("k", "0.45", "#1f4e79", "#7a4b00", "#2f6b2f", "#5b2a86", "0.25", "0.6"))]
     fig, (ax, rs) = plt.subplots(2, 1, figsize=(9, 6.5), sharex=True, gridspec_kw=dict(height_ratios=[3, 1]))
-    ax.errorbar(wl, depth, xerr=hw, yerr=err, fmt="o", ms=3, lw=1, color="k", alpha=0.7, label="data")
-    for n, y in without.items():
-        ax.plot(wl, y, lw=1.3, label=f"without {n}")
+    for k, (label, m) in enumerate(groups.items()):
+        marker, color = styles[k % len(styles)]
+        kw = dict(fmt=marker, ms=3, color=color, alpha=0.7)
+        ax.errorbar(wl[m], depth[m], xerr=hw[m], yerr=err[m], lw=1, label=label, **kw)
+        rs.errorbar(wl[m], (depth[m] - model[m]) / err[m], yerr=1.0, lw=0.8, **kw)
+    colors = [f"C{i}" for i in range(10) if i != 3]                  # C3 (red) is the full model
+    for i, (n, y) in enumerate(without.items()):
+        ax.plot(wl, y, lw=1.3, color=colors[i % len(colors)], label=f"without {n}")
     ax.plot(wl, model, lw=2.5, color="C3", label=f"model (reduced $\\chi^2$ = {reduced_chi2:.2f})")
     ax.set_ylabel("transit depth $(R_p/R_s)^2$")
     ax.legend(fontsize=8, ncol=2)
     ax.set_title(title, fontsize=10)
     rs.axhline(0, color="0.5", lw=0.8)
-    rs.errorbar(wl, (depth - model) / err, yerr=1.0, fmt="o", ms=3, lw=0.8, color="k", alpha=0.7)
     rs.set_ylabel("(data - model) / error")
     rs.set_xlabel("wavelength [$\\mu$m]")
     fig.tight_layout()
@@ -278,7 +295,7 @@ def plot_comparison(path, wl, hw, depth, err, model, without: dict, reduced_chi2
     plt.close(fig)
 
 
-def plot_spectra(results: dict, path, title: str = "", dpi: int = 600) -> None:
+def plot_spectra(results: dict, path, title: str = "", dpi: int = 600, clear=None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -288,6 +305,10 @@ def plot_spectra(results: dict, path, title: str = "", dpi: int = 600) -> None:
     fig, axes = plt.subplots(1, len(results), figsize=(5.5 * len(results), 3.6), squeeze=False)
     for ax, (kind, (wl, d)) in zip(axes[0], results.items()):
         ax.plot(wl, d * (100 if kind == "transit" else 1e6), lw=1.2)
+        if kind == "transit" and clear is not None:
+            ax.plot(clear[0], clear[1] * 100, lw=1.0, color="0.4", label="clear (no haze)")
+            ax.lines[0].set_label("with haze")
+            ax.legend(fontsize=8)
         ax.set_xscale("log")
         ax.set_xlabel("wavelength [$\\mu$m]")
         ax.set_ylabel("transit depth [%]" if kind == "transit" else "eclipse depth [ppm]")
