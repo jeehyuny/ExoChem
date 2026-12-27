@@ -29,9 +29,8 @@ def main(argv=None) -> int:
     s.add_argument("--species", help="target species (overrides sensitivity.species)")
     s.add_argument("--pressure", type=float, help="target pressure [Pa] (overrides sensitivity.pressure_pa)")
     s.add_argument("--top", type=int, help="number of reactions to report")
-    s.add_argument("--verify", action="store_true", help="re-run the top reactions with k x sensitivity.factor")
-    s.add_argument("--factor", type=float, help="perturbation factor of the verification runs (overrides sensitivity.factor)")
-    s.add_argument("--candidates", type=int, help="number of reactions re-run with --verify (overrides sensitivity.candidates)")
+    s.add_argument("--factor", type=float, help="perturbation factor of the re-runs (overrides sensitivity.factor)")
+    s.add_argument("--candidates", type=int, help="number of reactions re-run (overrides sensitivity.candidates)")
     s.add_argument("--jobs", type=int, help="parallel verification runs")
     s.add_argument("--imode", type=int, choices=(0, 1, 2), help="starting composition of the baseline run (2 = restart from a converged run)")
 
@@ -149,7 +148,7 @@ def main(argv=None) -> int:
         if a.factor is not None:
             cfg.sensitivity.factor = a.factor
         run_sensitivity(cfg, species=a.species, pressure_pa=a.pressure, top=a.top,
-                        verify=True if a.verify else None, jobs=a.jobs, candidates=a.candidates)
+                        jobs=a.jobs, candidates=a.candidates)
         return 0
 
     if a.cmd == "plots":

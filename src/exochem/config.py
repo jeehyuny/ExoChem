@@ -220,9 +220,8 @@ class Sensitivity:
     species: str = "CS2"           # name as in the species list
     pressure_pa: float = 100.0     # pressure level [Pa] at which the abundance is measured (100 Pa = 1 mbar)
     top: int = 10                  # number of most sensitive reactions to report
-    verify: bool = False           # re-run the candidate reactions with a rate perturbed by ``factor``
     factor: float = 0.1            # perturbation factor for the verification runs (0.1 = rate 10 times lower)
-    candidates: int = 30           # reactions screened by the adjoint that are re-run when ``verify`` is true
+    candidates: int = 30           # reactions shortlisted by the adjoint and re-run
     jobs: int = 1                  # verification runs executed in parallel
 
 
@@ -507,10 +506,9 @@ DOC = {
     "sensitivity.species": "Species whose abundance is analysed (name as in the species list).",
     "sensitivity.pressure_pa": "Pressure level [Pa] where the mixing ratio is measured (interpolated in log pressure); 100 Pa = 1 mbar, 10 Pa = 0.1 mbar.",
     "sensitivity.top": "Number of most sensitive reactions to report (ranked by |S|, S = d ln[species] / d ln k, the normalized sensitivity coefficient).",
-    "sensitivity.verify": "true: re-run the candidate reactions to steady state with the rate coefficient multiplied by `factor`, starting from the baseline,\nand rank by S = ln(X_perturbed/X_base)/ln(factor) (as in the paper). false: rank by the fast local (adjoint) derivative only.",
-    "sensitivity.factor": "Perturbation factor of the verification runs: 0.1 divides the rate coefficient by 10.",
-    "sensitivity.candidates": "With verify: number of reactions (the most sensitive by the local adjoint ranking) that are re-run; the top reactions are then picked from these.\nA large perturbation can matter for a reaction the local ranking puts lower, so use more candidates than `top`. One steady-state run each.",
-    "sensitivity.jobs": "Number of verification runs executed in parallel (separate processes).",
+    "sensitivity.factor": "Each shortlisted reaction is re-run to steady state with its rate coefficient multiplied by this, and ranked by S = ln(X_new/X_base)/ln(factor): 0.1 divides the rate coefficient by 10.",
+    "sensitivity.candidates": "Number of reactions that are re-run (shortlisted by a quick adjoint estimate); the top reactions are then picked from these.\nA large perturbation can matter for a reaction the local ranking puts lower, so use more candidates than `top`. One steady-state run each.",
+    "sensitivity.jobs": "Number of re-runs executed in parallel (separate processes).",
     "evolution.every": "Record every N iterations (0 = off). The first iteration is always recorded; results go to <out_dir>/Evolution.dat.",
     # plots
     "spectrum.kinds": "Spectra to calculate with PLATON: transit (transmission spectrum), eclipse (emission, secondary-eclipse depth), or both.\nRun with: exochem spectrum config.yaml (after the model has finished). Results: Spectrum_<kind>.dat and plots/spectrum.png in out_dir.",
@@ -553,7 +551,7 @@ _ALWAYS = {
     ("pathways", "species"), ("pathways", "pressure_pa"), ("pathways", "column"), ("pathways", "follow"),
     ("pathways", "depth"), ("pathways", "top_edges"), ("pathways", "min_share"),
     ("sensitivity", "run_after"), ("sensitivity", "species"), ("sensitivity", "pressure_pa"), ("sensitivity", "top"),
-    ("sensitivity", "verify"), ("sensitivity", "factor"), ("sensitivity", "candidates"), ("sensitivity", "jobs"),
+    ("sensitivity", "factor"), ("sensitivity", "candidates"), ("sensitivity", "jobs"),
 }
 
 
@@ -585,10 +583,16 @@ def _minimal(d, default, always, cfg):
     return out
 
 
+# settings that no longer exist; files that still have them load as before
+RETIRED = {("Sensitivity", "verify")}    # the shortlisted reactions are always re-run
+
+
 def _build(cls, d):
     kwargs = {}
     known = {f.name: f for f in fields(cls)}
     for key, val in d.items():
+        if (cls.__name__, key) in RETIRED:
+            continue
         if key not in known:
             raise KeyError(f"Unknown config key '{key}' for {cls.__name__}")
         factory = known[key].default_factory

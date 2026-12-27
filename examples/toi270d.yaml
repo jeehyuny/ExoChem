@@ -100,15 +100,12 @@ sensitivity:
   pressure_pa: 100.0
   # Number of most sensitive reactions to report (ranked by |S|, S = d ln[species] / d ln k, the normalized sensitivity coefficient). (default: 10)
   top: 10
-  # true: re-run the candidate reactions to steady state with the rate coefficient multiplied by `factor`, starting from the baseline,
-  # and rank by S = ln(X_perturbed/X_base)/ln(factor) (as in the paper). false: rank by the fast local (adjoint) derivative only. (default: false)
-  verify: true
-  # Perturbation factor of the verification runs: 0.1 divides the rate coefficient by 10. (default: 0.1)
+  # Each shortlisted reaction is re-run with its rate coefficient multiplied by this (0.1 = 10 times lower). (default: 0.1)
   factor: 0.1
-  # With verify: number of reactions (the most sensitive by the local adjoint ranking) that are re-run; the top reactions are then picked from these.
+  # Number of reactions that are re-run (shortlisted by a quick adjoint estimate); the top reactions are then picked from these.
   # A large perturbation can matter for a reaction the local ranking puts lower, so use more candidates than `top`. One steady-state run each. (default: 30)
   candidates: 30
-  # Number of verification runs executed in parallel (separate processes). (default: 1)
+  # Number of re-runs executed in parallel (separate processes). (default: 1)
   jobs: 1
 
 pathways:

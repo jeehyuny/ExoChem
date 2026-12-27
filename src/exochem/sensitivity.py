@@ -177,9 +177,9 @@ def has_converged_result(cfg: Config) -> bool:
     return False
 
 
-def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None, verify=None,
+def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None,
                     jobs=None, candidates=None, log=print) -> list[Reaction]:
-    """Baseline run -> adjoint ranking -> (optional) verification runs.  Returns all reactions, most sensitive first."""
+    """Baseline run -> adjoint shortlist -> re-runs of the shortlisted reactions.  Returns all reactions, most sensitive first."""
     from .driver import run_config
     from .io import output
 
@@ -187,7 +187,6 @@ def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None, ve
     species = sc.species if species is None else species
     p0 = sc.pressure_pa if pressure_pa is None else float(pressure_pa)
     top = sc.top if top is None else int(top)
-    verify = sc.verify if verify is None else verify
     jobs = sc.jobs if jobs is None else int(jobs)
     candidates = max(top, sc.candidates if candidates is None else int(candidates))
 
@@ -208,7 +207,7 @@ def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None, ve
     rxns = sorted((r for r in rxns if np.isfinite(r.s_adjoint) and r.s_adjoint != 0.0),
                   key=lambda r: -abs(r.s_adjoint))
 
-    if verify and top > 0:
+    if top > 0:
         base_file = out / "Concentration.dat"
         output.write_state(model, res.state, base_file)
         c2 = copy.deepcopy(cfg)
@@ -233,21 +232,21 @@ def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None, ve
         done = sorted((r for r in rxns if np.isfinite(r.s_perturbed)), key=lambda r: -abs(r.s_perturbed))
         rxns = done + [r for r in rxns if not np.isfinite(r.s_perturbed)]
 
-    _write_table(out / "Sensitivity.dat", rxns, _name(model, std), p0, x_base, sc.factor if verify else None)
-    _plot(out / "sensitivity.png", rxns[:top], _name(model, std), p0, sc.factor if verify else None, cfg.plots.dpi)
+    _write_table(out / "Sensitivity.dat", rxns, _name(model, std), p0, x_base, sc.factor)
+    _plot(out / "sensitivity.png", rxns[:top], _name(model, std), p0, sc.factor, cfg.plots.dpi)
     log(f"\nTop {min(top, len(rxns))} reactions for {_name(model, std)} at {p0:g} Pa "
-        f"({'ranked by the re-run S' if verify else 'ranked by the local adjoint S'}):")
-    log(_format(rxns[:top], verify))
+        f"(ranked by the re-run S):")
+    log(_format(rxns[:top]))
     log(f"[sensitivity] results written to {out}")
     return rxns
 
 
 # ---------------------------------------------------------------------------
-def _format(rxns, verify) -> str:
-    head = f"{'rank':>4}  {'reaction':<8} {'S (adjoint)':>11} " + (f"{'S (k x factor)':>14} " if verify else "") + " equation"
+def _format(rxns) -> str:
+    head = f"{'rank':>4}  {'reaction':<8} {'S (adjoint)':>11} " + f"{'S (k x factor)':>14} " + " equation"
     rows = [head]
     for i, r in enumerate(rxns, 1):
-        pert = f"{r.s_perturbed:14.4f} " if verify else ""
+        pert = f"{r.s_perturbed:14.4f} "
         rows.append(f"{i:4d}  {r.label:<8} {r.s_adjoint:11.4f} {pert} {r.equation}")
     return "\n".join(rows)
 
@@ -265,30 +264,27 @@ def _write_table(path: Path, rxns, name, p0, x_base, factor) -> None:
 
 
 def _plot(path: Path, rxns, name, p0, factor, dpi: int = 600) -> None:
-    """Bars: S from the re-runs with k x ``factor`` when available (paper style), else the local adjoint S.
-    Dots: the other estimate."""
+    """Bars: S from the re-runs with k x ``factor`` (only the reactions that were re-run).  If no re-run
+    converged: the local adjoint S, a first guess, and labelled as one."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     if not rxns:
         return
+    verified = factor is not None and any(np.isfinite(r.s_perturbed) for r in rxns)
+    if verified:                      # the adjoint only picks the candidates; it stays in Sensitivity.dat
+        rxns = [r for r in rxns if np.isfinite(r.s_perturbed)]
     n = len(rxns)
     fig, ax = plt.subplots(figsize=(10, 0.45 * n + 1.8))
     y = np.arange(n)[::-1]
-    adj = np.array([r.s_adjoint for r in rxns])
-    pert = np.array([r.s_perturbed for r in rxns])
-    verified = factor is not None and np.isfinite(pert).any()
-    bars = np.where(np.isfinite(pert), pert, 0.0) if verified else adj
-    ax.barh(y, bars, color=np.where(bars >= 0, "tab:blue", "tab:red"), height=0.6,
-            label=f"re-run, k x {factor:g}" if verified else "adjoint (local)")
-    if verified:
-        ax.plot(adj, y, "ko", ms=5, label="adjoint (local)")
-    ax.legend(loc="lower right")
+    bars = np.array([r.s_perturbed if verified else r.s_adjoint for r in rxns])
+    ax.barh(y, bars, color=np.where(bars >= 0, "tab:blue", "tab:red"), height=0.6)
     ax.set_yticks(y)
     ax.set_yticklabels([f"{r.label}  {r.equation}" for r in rxns], fontsize=10)
     ax.axvline(0, color="k", lw=0.8)
-    ax.set_xlabel(f"S = d ln [{name}] / d ln k   (at {p0:g} Pa = {p0 / 100:g} mbar)", fontsize=12)
+    ax.set_xlabel(f"S = d ln [{name}] / d ln k   (at {p0:g} Pa = {p0 / 100:g} mbar)"
+                  + (f"\nfrom re-runs with k x {factor:g}" if verified else "\nadjoint first guess, not re-run"), fontsize=12)
     ax.set_title("Most sensitive reactions (positive: promotes, negative: suppresses)", fontsize=11)
     fig.tight_layout()
     fig.savefig(path, dpi=dpi, bbox_inches="tight")

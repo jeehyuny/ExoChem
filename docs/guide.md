@@ -101,9 +101,9 @@ Every command takes the configuration file. `exochem <command> --help` lists its
 | `export-species` | Writes the adjacency lists of the species (used to make transport files) |
 
 **Sensitivity** reports `S = d ln X / d ln k`, the relative change of the mixing ratio X for a relative change of a
-rate coefficient k. It ranks all reactions in one linear solve (adjoint method). With `--verify`, the leading
-reactions are also re-run with k multiplied by a factor (default 0.1), which includes all feedbacks but takes one
-model run per reaction.
+rate coefficient k. A quick adjoint estimate shortlists reactions (`candidates`), and each is then re-run with k
+multiplied by a factor (default 0.1) and ranked by the result. That includes all feedbacks but takes one model run
+per reaction, so raise `jobs` to run several at once.
 
 **Pathways** starts at a species and follows its largest source reactions back through their reactants, giving each
 reaction's share and absolute rate, at one pressure or integrated over the column.
