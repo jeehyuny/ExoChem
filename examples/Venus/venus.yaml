@@ -1,0 +1,29 @@
+# Venus, starting from the mixing ratios in Species.dat
+# Run from the repository root:  exochem run examples/Venus/venus.yaml
+name: Venus
+planet:
+  mass_kg: 4.867e+24
+  radius_m: 6.0518e+6
+  orbit_au: 0.723
+  star_spectrum: Library/Star/solar.txt
+  zenith_angle: 60                  # degrees
+  tidelock: false                   # rotating planet: the flux is halved to average over day and night
+paths:
+  data_root: .                      # run from the repository root; it holds Library/ and reaction/
+  out_dir: examples/Venus
+  species_list: '{out_dir}/Species.dat'
+  rmg_yaml: reaction/RMG/Yang_and_Hu_2024_Network.yaml
+  rmg_species: reaction/RMG/Yang_and_Hu_2024_Species.txt
+  rmg_transport: reaction/RMG/tran.dat
+  manual_yaml: reaction/manual/manual.yaml
+  manual_species: reaction/manual/manual_species.txt
+  manual_transport: reaction/manual/manual_tran.dat
+transport:
+  kzz_file: '{out_dir}/Kzz.dat'
+  h2so4_radius: 1.0e-6              # aerosol radius [m]
+radiation:
+  psurf_ab: 0.1                     # surface albedo
+solver:
+  imode: 1
+  tol: 1.0e-18
+  minnum: 1.0e+4                     # densities below this [cm-3] do not limit the time step

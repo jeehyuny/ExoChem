@@ -80,7 +80,7 @@ exochem run planet.yaml      # solve to steady state
 ```
 
 `exochem write-config full.yaml` writes a configuration with **every** setting, its default and an explanation.
-The folder `examples/` has two complete configurations.
+The folder `examples/` has complete inputs for Jupiter, Earth, Venus, TOI-270 d and TOI-6894 b; see [examples/README.md](../examples/README.md).
 
 ## 3. Commands
 

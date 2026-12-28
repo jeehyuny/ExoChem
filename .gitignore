@@ -17,3 +17,11 @@ docs/_build/
 
 # a helper for building PLATON opacity tables; not part of the repository
 /tools/exomol_to_platon.py
+# examples keep their inputs; what a run writes there is ignored
+/examples/*/*
+!/examples/*/*.yaml
+!/examples/*/atom.dat
+!/examples/*/tp.dat
+!/examples/*/Kzz.dat
+!/examples/Earth/Species.dat
+!/examples/Venus/Species.dat

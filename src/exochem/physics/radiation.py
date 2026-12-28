@@ -272,7 +272,7 @@ class Photolysis:
         ws = n[:, c["ray_col"]] @ c["crossr"]               # sum_i n_i * sigma_i
         tau_l = (wa + ws) * thick                             # (nl, nuv) per layer
         optd = jnp.concatenate([jnp.cumsum(tau_l[::-1], axis=0)[::-1], jnp.zeros((1, nuv))])  # (nl+1, nuv)
-        mu = jnp.cos(self.cfg.planet.thetaref)
+        mu = jnp.cos(jnp.radians(self.cfg.planet.zenith_angle))
         rad = c["solar"][None, :] * jnp.exp(-optd / mu)        # (nl+1, nuv) edge 0 = bottom
         if rc.diffuse:
             rad = rad + self._diffuse(wa, ws, tau_l, c["solar"], c["wl"])
@@ -282,7 +282,7 @@ class Photolysis:
         rc, planet = self.cfg.radiation, self.cfg.planet
         nl, nuv = wa.shape
         nmax = int(np.ceil(rc.tau_max / rc.tau_threshold))
-        mu = jnp.cos(planet.thetaref)
+        mu = jnp.cos(jnp.radians(planet.zenith_angle))
         w = jnp.where(ws > 0, ws / jnp.where(wa + ws > 0, wa + ws, 1.0), 0.0)
         w = jnp.clip(w, 1e-13, 0.9999999999999)
         # top -> bottom ordering as in the C code

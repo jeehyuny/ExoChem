@@ -1,0 +1,35 @@
+# TOI-6894 b, a gas giant around an M dwarf, starting from chemical equilibrium
+# Run from the repository root:  exochem run examples/TOI-6894b/toi6894b.yaml
+name: TOI-6894b
+planet:
+  mass_kg: 3.189048e+26
+  radius_m: 6.103418e+7
+  t_eq: 427.058
+  albedo: 0.0
+  heat_redistribution: 0.25
+  star_spectrum: Library/Star/gj876.txt
+  tidelock: true
+paths:
+  data_root: .                      # run from the repository root; it holds Library/ and reaction/
+  out_dir: examples/TOI-6894b
+  species_list: '{out_dir}/Species.dat'
+  rmg_yaml: reaction/RMG/Yang_and_Hu_2024_Network.yaml
+  rmg_species: reaction/RMG/Yang_and_Hu_2024_Species.txt
+  rmg_transport: reaction/RMG/tran.dat
+  manual_yaml: reaction/manual/manual.yaml
+  manual_species: reaction/manual/manual_species.txt
+  manual_transport: reaction/manual/manual_tran.dat
+transport:
+  kzz: 1.0e+8
+solver:
+  imode: 0
+  tol: 1.0e-20
+plots:
+  rate_species: [CS2, S]
+  rate_transport: true
+sensitivity:
+  species: CS2
+  pressure_pa: 100.0
+pathways:
+  species: CS2
+  pressure_pa: 100.0

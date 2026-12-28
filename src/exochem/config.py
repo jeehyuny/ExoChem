@@ -5,6 +5,7 @@ Use ``exochem convert-header`` to translate an existing header.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ class Planet:
     albedo: float = 0.0                # Bond albedo, used only to convert t_eq to a flux
     heat_redistribution: float = 0.25  # f in T_eq = (f (1-A) F / sigma)^(1/4); 0.25 full redistribution, 0.5 dayside only
     star_spectrum: str = "Library/Star/gj436.txt"
-    thetaref: float = 1.4486       # mean incidence angle [rad]
+    zenith_angle: float = 83.0     # mean stellar zenith angle [deg]
     tidelock: bool = True
     faint_sun: float = 1.0
     uv_multiply: bool = False
@@ -422,8 +423,8 @@ DOC = {
     "planet.albedo": "Bond albedo, only used to convert t_eq into a flux.",
     "planet.heat_redistribution": "f in T_eq = (f (1 - albedo) F / sigma)^(1/4): 0.25 = heat spread over the whole planet, 0.5 = dayside only, 2/3 = no redistribution.",
     "planet.star_spectrum": "Stellar spectrum file (wavelength [nm], flux at 1 AU), relative to paths.data_root.",
-    "planet.thetaref": "Mean stellar zenith angle [rad]; the direct beam is attenuated along 1/cos(thetaref).",
-    "planet.tidelock": "true: dayside-average flux (tidally locked); false: flux divided by 2 (day-night average).",
+    "planet.zenith_angle": "Mean stellar zenith angle [degrees]; the direct beam is attenuated along 1/cos(zenith_angle).",
+    "planet.tidelock": "true: full stellar flux (tidally locked, permanent day); false: flux halved (rotating planet, day-night average).",
     "planet.faint_sun": "Multiplier on the stellar flux at all wavelengths.",
     "planet.uv_multiply": "true: boost the UV flux with the three multipliers below.",
     "planet.fuv_mult": "UV boost below 200 nm (only if uv_multiply is true).",
@@ -598,6 +599,11 @@ RETIRED = {("Sensitivity", "verify")}    # the shortlisted reactions are always 
 
 
 def _build(cls, d):
+    if cls.__name__ == "Planet" and "thetaref" in d:        # older files give the angle in radians
+        if "zenith_angle" in d:
+            raise KeyError("Give planet.zenith_angle (degrees) or the older thetaref (radians), not both")
+        d = dict(d)
+        d["zenith_angle"] = math.degrees(float(d.pop("thetaref")))
     kwargs = {}
     known = {f.name: f for f in fields(cls)}
     for key, val in d.items():

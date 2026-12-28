@@ -1,0 +1,34 @@
+# Earth, starting from the mixing ratios in Species.dat
+# Run from the repository root:  exochem run examples/Earth/earth.yaml
+name: Earth
+planet:
+  mass_kg: 5.972e+24
+  radius_m: 6.371e+6
+  orbit_au: 1.0
+  star_spectrum: Library/Star/solar.txt
+  zenith_angle: 60                  # degrees
+  tidelock: false                   # rotating planet: the flux is halved to average over day and night
+paths:
+  data_root: .                      # run from the repository root; it holds Library/ and reaction/
+  out_dir: examples/Earth
+  species_list: '{out_dir}/Species.dat'
+  rmg_yaml: reaction/RMG/Yang_and_Hu_2024_Network.yaml
+  rmg_species: reaction/RMG/Yang_and_Hu_2024_Species.txt
+  rmg_transport: reaction/RMG/tran.dat
+  manual_yaml: reaction/manual/manual.yaml
+  manual_species: reaction/manual/manual_species.txt
+  manual_transport: reaction/manual/manual_tran.dat
+transport:
+  escape: [H, H2]                   # these escape out of the top; nothing else does
+  kzz_file: '{out_dir}/Kzz.dat'
+  saturation_reduction: 0.4         # 40% relative humidity
+  particle_rainout_days: 4.1        # rain removes sulfuric acid aerosols below the tropopause
+radiation:
+  psurf_ab: 0.2                     # surface albedo
+solver:
+  imode: 1
+  tol: 1.0e-18
+  minnum: 1.0e+4                     # densities below this [cm-3] do not limit the time step
+plots:
+  rate_species: [O3, N2O]
+  rate_transport: true

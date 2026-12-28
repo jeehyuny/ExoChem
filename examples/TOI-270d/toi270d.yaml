@@ -1,0 +1,35 @@
+# TOI-270 d, a temperate sub-Neptune, starting from chemical equilibrium
+# Run from the repository root:  exochem run examples/TOI-270d/toi270d.yaml
+name: TOI-270d
+planet:
+  mass_kg: 2.8547e+25
+  radius_m: 1.35893e+7
+  t_eq: 387.0
+  albedo: 0.3
+  heat_redistribution: 0.5
+  star_spectrum: Library/Star/gj644.txt
+  tidelock: true
+paths:
+  data_root: .                      # run from the repository root; it holds Library/ and reaction/
+  out_dir: examples/TOI-270d
+  species_list: '{out_dir}/Species.dat'
+  rmg_yaml: reaction/RMG/Yang_and_Hu_2024_Network.yaml
+  rmg_species: reaction/RMG/Yang_and_Hu_2024_Species.txt
+  rmg_transport: reaction/RMG/tran.dat
+  manual_yaml: reaction/manual/manual.yaml
+  manual_species: reaction/manual/manual_species.txt
+  manual_transport: reaction/manual/manual_tran.dat
+transport:
+  kzz: 1.0e+6
+solver:
+  imode: 0
+  tol: 1.0e-20
+plots:
+  rate_species: [CS2, S]
+  rate_transport: true
+sensitivity:
+  species: CS2
+  pressure_pa: 100.0
+pathways:
+  species: CS2
+  pressure_pa: 100.0
