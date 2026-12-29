@@ -9,6 +9,7 @@ the species list by graph.  Reactions with a species that is not in the species 
 from __future__ import annotations
 
 import re
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -66,6 +67,25 @@ class Assembly:
 
 def _bare(label: str) -> str:
     return re.sub(r"\(\d+\)$", "", label)
+
+
+def overlapping_reactions(reactions) -> list:
+    """Reactions given by both the RMG and the manual mechanism, as ``[(rmg indices, manual indices, equation)]``.
+
+    Two reactions overlap if they join the same species, written in either direction.  Both are kept and their rates
+    add.  That is right for two channels (for example with and without a third body), and counts twice otherwise.
+    """
+    groups = {}
+    for t in reactions:
+        key = tuple(sorted((tuple(sorted(t.reactants)), tuple(sorted(t.products)))))
+        groups.setdefault(key, []).append(t)
+    out = []
+    for group in groups.values():
+        rmg = [t for t in group if t.kind == "G"]
+        manual = [t for t in group if t.kind == "U"]
+        if rmg and manual:
+            out.append(([t.index for t in rmg], [t.index for t in manual], manual[0].rx.equation))
+    return out
 
 
 def species_graphs(rows, photolysis_registry, rmg_adj, manual_adj):
@@ -152,6 +172,13 @@ def assemble(species_rows, rmg_yaml, rmg_species, manual_yaml, manual_species, p
 
     asm.report["rmg reactions kept/dropped/too large"] = convert("G", rmg, rmg_adj)
     asm.report["manual reactions kept/dropped/too large"] = convert("U", manual, manual_adj)
+    overlap = overlapping_reactions(asm.reactions)
+    asm.report["reactions in both rmg and manual"] = overlap
+    if overlap:
+        listed = "; ".join(f"{eq} (rmg-{', rmg-'.join(map(str, g))}, manual-{', manual-'.join(map(str, u))})"
+                           for g, u, eq in overlap)
+        warnings.warn(f"{len(overlap)} reaction(s) are in both the RMG and the manual mechanism; both are used and their "
+                      f"rates add: {listed}")
     asm.report["reactions with specific collision efficiencies"] = sum(
         1 for t in asm.reactions if t.rx.efficiencies)
 
