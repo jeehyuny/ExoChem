@@ -27,7 +27,7 @@ radiation:
   psurf_ab: 0.2                     # surface albedo
 solver:
   imode: 1
-  tol: 1.0e-18
+  tol: 1.0e-20
   minnum: 1.0e+4                     # densities below this [cm-3] do not limit the time step
 plots:
   rate_species: [O3, N2O]
