@@ -598,6 +598,19 @@ def _minimal(d, default, always, cfg):
 RETIRED = {("Sensitivity", "verify")}    # the shortlisted reactions are always re-run
 
 
+def _number(val, kind: str):
+    """YAML reads an exponent without a sign (1.06e5) as text: turn it into the number a numeric setting expects."""
+    if not isinstance(val, str) or "str" in kind or not ("float" in kind or "int" in kind):
+        return val
+    try:
+        x = float(val)
+    except ValueError:
+        return val
+    if "float" in kind:
+        return x
+    return int(x) if x.is_integer() else val
+
+
 def _build(cls, d):
     if cls.__name__ == "Planet" and "thetaref" in d:        # older files give the angle in radians
         if "zenith_angle" in d:
@@ -618,7 +631,7 @@ def _build(cls, d):
         elif isinstance(val, list):
             kwargs[key] = tuple(val)
         else:
-            kwargs[key] = val
+            kwargs[key] = _number(val, str(known[key].type))
     return cls(**kwargs)
 
 

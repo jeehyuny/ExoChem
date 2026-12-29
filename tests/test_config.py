@@ -24,3 +24,14 @@ def test_orbit_from_insolation_and_teq(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         cfg(orbit_au=0.1, insolation=1.0).orbit_summary()
+
+
+def test_exponent_without_sign_is_a_number():
+    """YAML reads 1.06e5 as text; numeric settings must still get a number."""
+    import yaml
+
+    from exochem.config import Config
+
+    cfg = Config.from_dict(yaml.safe_load("sensitivity: {pressure_pa: 1.06e5, species: O2}"))
+    assert cfg.sensitivity.pressure_pa == 1.06e5
+    assert cfg.sensitivity.species == "O2"
