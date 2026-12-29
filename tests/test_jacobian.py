@@ -171,3 +171,12 @@ def test_nothing_condenses_without_gas(saturation, particle):
     rate, d_gas, d_particle = droplet_exchange(0.0, particle, aer)
     assert float(rate) <= 1e-30
     assert np.isfinite([float(rate), float(d_gas), float(d_particle)]).all()
+
+
+def test_condensation_coefficients_use_each_condensate():
+    """k_c = m v / (2 rho d) with the condensate's own mass and density, relative to water."""
+    from exochem.model import CONDENSATE, condensation_factor
+    assert set(CONDENSATE) == {"NH3", "S8", "H2SO4", "NH4SH"}
+    for name, (mass, density) in CONDENSATE.items():
+        expected = (mass / density) / (18.0 / 1000.0) * np.sqrt(18.0 / mass)      # volume times speed
+        assert np.isclose(condensation_factor(name), expected)

@@ -93,6 +93,7 @@ class Kinetics:
         self.net, self.lay = net, layout
         self.ksp = None      # (nlayer,) equilibrium n(NH3) n(H2S) over NH4SH; None = no condensation
         self.sat = None      # (nlayer, nx) saturation density [cm-3] of the condensing gases (NH3, S8, H2SO4), inf elsewhere
+        self.kfac = None     # (nlayer, nx+1) condensation coefficient over water's, per gas; the last is NH4SH
         self.aerosol = None  # (nlayer, 5) droplet properties, see droplet_exchange; None = no droplets
         nsp = layout.nsp
         self.xcols = jnp.asarray(layout.xcols)
@@ -133,7 +134,7 @@ class Kinetics:
 
         acid_x, droplet_x = self.lay.acid_x, self.lay.droplet_x
 
-        def local(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, aer):
+        def local(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, kfac, aer):
             x = self._full(y, c, f)
             rf, rr = self._rates(x, kf, kr)
             net = rf - rr
@@ -150,9 +151,9 @@ class Kinetics:
             if water_x >= 0:                           # H2O condensation sink
                 sink = jnp.where(xw > nsat, tcond * (xw - nsat) * xw, 0.0)
                 dy = dy.at[water_x].add(-sink)
-            dy = dy - tcond * nh4sh_excess(y, 1.0, sat)[0] * y       # pure condensates: the form of the H2O sink
+            dy = dy - tcond * kfac[:-1] * nh4sh_excess(y, 1.0, sat)[0] * y       # pure condensates: the form of the H2O sink
             if nh3_x >= 0 and h2s_x >= 0:              # NH4SH condensation: the same sink for both
-                sink = tcond * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[0]
+                sink = tcond * kfac[-1] * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[0]
                 dy = dy.at[nh3_x].add(-sink).at[h2s_x].add(-sink)
             if droplet_x >= 0:                        # H2SO4 gas <-> droplets; droplets rain out
                 into = droplet_exchange(y[acid_x], y[droplet_x], aer)[0]
@@ -191,7 +192,7 @@ class Kinetics:
 
         acid_x, droplet_x = self.lay.acid_x, self.lay.droplet_x
 
-        def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, aer):
+        def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, kfac, aer):
             x = self._full(y, c, f)
             a = [x[self.r[s]] for s in range(3)]
             b = [x[self.p[s]] for s in range(3)]
@@ -210,9 +211,9 @@ class Kinetics:
                 # condensation:  -tcond (x_water - nsat) x_water, only when supersaturated
                 jac = jac.at[water_x, water_x].add(-jnp.where(xw > nsat, tcond * (2.0 * xw - nsat), 0.0))
             value, slope = nh4sh_excess(y, 1.0, sat)
-            jac = jac.at[diag, diag].add(-tcond * (slope * y + value))
+            jac = jac.at[diag, diag].add(-tcond * kfac[:-1] * (slope * y + value))
             if nh3_x >= 0 and h2s_x >= 0:
-                on = tcond * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[1]
+                on = tcond * kfac[-1] * nh4sh_excess(y[nh3_x], y[h2s_x], ksp)[1]
                 for row in (nh3_x, h2s_x):
                     jac = jac.at[row, nh3_x].add(-on * y[h2s_x]).at[row, h2s_x].add(-on * y[nh3_x])
             if droplet_x >= 0:
@@ -226,8 +227,9 @@ class Kinetics:
     def _args(self, y, c, f, J, rain, tcond, nsat):
         ksp = jnp.full(y.shape[0], jnp.inf) if self.ksp is None else self.ksp
         sat = jnp.full(y.shape, jnp.inf) if self.sat is None else self.sat
+        kfac = jnp.ones((y.shape[0], y.shape[1] + 1)) if self.kfac is None else self.kfac
         aer = jnp.ones((y.shape[0], 5)) if self.aerosol is None else self.aerosol
-        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat, aer)
+        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat, kfac, aer)
 
     def _source(self, y, c, f, J, rain, tcond, nsat):
         return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat))

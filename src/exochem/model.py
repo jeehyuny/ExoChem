@@ -28,6 +28,19 @@ class State:
     f: np.ndarray   # photochemical-equilibrium species
 
 
+# Molar mass [g mol-1] and condensed density [kg m-3] of the condensates other than water.  They set each one's
+# condensation coefficient, m v / (2 rho d) (Hamill et al. 1977; Toon & Farlow 1981), relative to that of water.
+# Densities: NH3 ice at 171 K, Olovsson & Templeton (1959); orthorhombic sulfur, Meyer (1976); NH4SH (listed
+# as NH4HS), CRC Handbook of Chemistry and Physics, 95th edition.
+CONDENSATE = {"NH3": (17.031, 834.0), "S8": (256.52, 2070.0), "H2SO4": (98.079, 1800.0), "NH4SH": (51.11, 1170.0)}
+
+
+def condensation_factor(name: str) -> float:
+    """k_c of a condensate over k_c of water (mass 18, density 1000): the speed goes as 1 / sqrt(mass)."""
+    mass, density = CONDENSATE[name]
+    return float(np.sqrt(mass / 18.0) * 1000.0 / density)
+
+
 DROPLET = "H2SO4aer"      # H2SO4 held in droplets [molecules cm-3]; added by the model, not listed in the species file
 
 
@@ -143,6 +156,11 @@ class Model:
         for name, saturation in (("NH3", A.ammonia_saturation), ("S8", A.sulfur_saturation),
                                  ("H2SO4", A.sulfuric_acid_saturation)):
             sat[:, self.names_x == name] = saturation(atm)[:, None]
+        kfac = np.ones((atm.nlayer, self.nx + 1))
+        for name in ("NH3", "S8", "H2SO4"):
+            kfac[:, :-1][:, self.names_x == name] = condensation_factor(name)
+        kfac[:, -1] = condensation_factor("NH4SH")
+        self.kinetics.kfac = jnp.asarray(kfac)
         self.droplets = None
         if droplets:
             sat[:, self.layout.acid_x] = np.inf                # H2SO4 goes into droplets instead of being removed
