@@ -115,7 +115,7 @@ class Solver:
     tspeed: float = 1.0e200
     tmax_total: float = 1.0e200
     minnum: float = 1.0
-    minmix: float = 0.0
+    minmix: float = 1.0e-15
     nprint: int = 100
     write_equilibrium: bool = True   # IMODE 0: also write the equilibrium start as Concentration_eq.dat
 

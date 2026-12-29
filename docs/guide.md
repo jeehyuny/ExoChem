@@ -200,9 +200,9 @@ All in the output folder.
 
 * Look at `ConvergenceSpecies.dat` for the species that limit the time step, and where.
 * A species that stalls the run can be set to constant (`C`) or fast (`F`) in `Species.dat`.
-* If a gas far too scarce to matter stalls the run, set `solver.minmix` (for example `1.0e-14`): species below that
-  mixing ratio no longer limit the step or the convergence test. Their abundances are then not reliable. To check the
-  other gases, continue the result with `imode: 2` and without `minmix`.
+* Species below a mixing ratio of `solver.minmix` (default `1.0e-15`) do not limit the step or the convergence test,
+  so their abundances are not reliable. If a slightly more abundant gas that does not matter stalls the run, raise it
+  (for example `1.0e-14`). `minmix: 0` turns it off.
 * Continue a run that reached `solver.nmax` with `imode: 2`.
 
 ## 7. How the model works
