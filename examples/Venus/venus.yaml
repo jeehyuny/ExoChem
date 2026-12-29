@@ -1,4 +1,5 @@
-# Venus, starting from the mixing ratios in Species.dat
+# Venus: a closed atmosphere (zero flux at both ends), starting from the mixing ratios in Species.dat.
+# Reaching steady state from this start takes hours.
 # Run from the repository root:  exochem run examples/Venus/venus.yaml
 name: Venus
 planet:
