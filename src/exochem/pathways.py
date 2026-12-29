@@ -26,7 +26,7 @@ import numpy as np
 from .chemistry.network import reaction_label
 from .config import Config
 from .model import Model
-from .sensitivity import _name, locate, resolve_species
+from .sensitivity import _name, locate, resolve_species, species_names
 
 _ELEMENT = re.compile(r"([A-Z][a-z]?)(\d*)")
 
@@ -559,9 +559,18 @@ def plot_pathways(nodes: dict, edges: list, target: str, unit: str, title: str, 
 
 def run_pathways(cfg: Config, *, species=None, pressure_pa=None, column=None, follow=None, depth=None,
                  min_fraction=None, top_edges=None, log=print):
-    """Trace the pathways of ``pathways.species`` in the saved state of ``cfg`` (``Concentration.dat``)."""
+    """Trace the pathways of ``pathways.species`` in the saved state of ``cfg`` (``Concentration.dat``).
+
+    With several species each is traced in turn, to its own files, and the result is a list of trees.
+    """
     pc = cfg.pathways
-    species = pc.species if species is None else species
+    names = species_names(pc.species if species is None else species)
+    if not names:
+        raise ValueError("pathways.species is empty")
+    if len(names) > 1:
+        return [run_pathways(cfg, species=n, pressure_pa=pressure_pa, column=column, follow=follow, depth=depth,
+                             min_fraction=min_fraction, top_edges=top_edges, log=log) for n in names]
+    species = names[0]
     p0 = pc.pressure_pa if pressure_pa is None else float(pressure_pa)
     column = pc.column if column is None else column
     follow = _elements(pc.follow if follow is None else follow)

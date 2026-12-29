@@ -57,6 +57,16 @@ def locate(pl: np.ndarray, p0: float):
     return a, b, (np.log(p0) - lnp[b]) / (lnp[a] - lnp[b])
 
 
+def species_names(species) -> list[str]:
+    """The species asked for, as a list: a name, "O2,SO", or a list of names ([O2, SO] in YAML)."""
+    items = species.split(",") if isinstance(species, str) else species
+    if not isinstance(items, (list, tuple)):
+        items = [items]
+    # YAML reads a bare NO (nitric oxide) as the boolean false
+    names = ["NO" if s is False else str(s).strip() for s in items]
+    return [n for n in names if n]
+
+
 def resolve_species(model: Model, species) -> int:
     """Density-table column number (1-based) of a species given by name."""
     sp_ = model.species
@@ -179,12 +189,18 @@ def has_converged_result(cfg: Config) -> bool:
 
 def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None,
                     jobs=None, candidates=None, log=print) -> list[Reaction]:
-    """Baseline run -> adjoint shortlist -> re-runs of the shortlisted reactions.  Returns all reactions, most sensitive first."""
+    """Baseline run -> adjoint shortlist -> re-runs of the shortlisted reactions.  Returns all reactions, most sensitive first.
+
+    With several species, the baseline run is shared and each species is analysed in turn; its files carry the
+    species name (``Sensitivity_O2.dat``), and the result is a dict ``{species: reactions}``.
+    """
     from .driver import run_config
     from .io import output
 
     sc = cfg.sensitivity
-    species = sc.species if species is None else species
+    names = species_names(sc.species if species is None else species)
+    if not names:
+        raise ValueError("sensitivity.species is empty")
     p0 = sc.pressure_pa if pressure_pa is None else float(pressure_pa)
     top = sc.top if top is None else int(top)
     jobs = sc.jobs if jobs is None else int(jobs)
@@ -198,47 +214,51 @@ def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None,
     if not res.converged:
         log(f"[sensitivity] WARNING: the baseline run did not converge ({res.status}); the steady-state "
             "sensitivities are not reliable")
-    std = resolve_species(model, species)
-    xx = np.asarray(model.full_density(res.state))
-    x_base = mixing_ratio_at(model, xx, std, p0)
-    log(f"[sensitivity] {_name(model, std)} mixing ratio at {p0:g} Pa: {x_base:.4e}")
+    stds = [resolve_species(model, n) for n in names]          # all names are checked before any re-run
+    results_by_species = {}
+    for name, std in zip(names, stds):
+        tag = f"_{_name(model, std)}" if len(names) > 1 else ""
+        xx = np.asarray(model.full_density(res.state))
+        x_base = mixing_ratio_at(model, xx, std, p0)
+        log(f"[sensitivity] {_name(model, std)} mixing ratio at {p0:g} Pa: {x_base:.4e}")
 
-    rxns = adjoint_sensitivities(model, res.state, np.asarray(J), std, p0)
-    rxns = sorted((r for r in rxns if np.isfinite(r.s_adjoint) and r.s_adjoint != 0.0),
-                  key=lambda r: -abs(r.s_adjoint))
+        rxns = adjoint_sensitivities(model, res.state, np.asarray(J), std, p0)
+        rxns = sorted((r for r in rxns if np.isfinite(r.s_adjoint) and r.s_adjoint != 0.0),
+                      key=lambda r: -abs(r.s_adjoint))
 
-    if top > 0:
-        base_file = out / "Concentration.dat"
-        output.write_state(model, res.state, base_file)
-        c2 = copy.deepcopy(cfg)
-        c2.solver.imode = 2
-        c2.paths.restart_file = str(base_file)
-        c2.plots.every = 0
-        c2.evolution.every = 0
-        jobs_args = [(c2, r.label, sc.factor, std, p0, x_base) for r in rxns[:candidates]]
-        log(f"[sensitivity] re-running the {len(jobs_args)} most sensitive reactions (adjoint) with k x {sc.factor:g} "
-            f"({jobs} job{'s' if jobs > 1 else ''})")
-        if jobs > 1:
-            with ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn")) as ex:
-                results = list(ex.map(_perturbed_run, jobs_args))
-        else:
-            results = [_perturbed_run(a) for a in jobs_args]
-        byl = {r.label: r for r in rxns}
-        for label, s, converged in results:
-            byl[label].s_perturbed = s if converged else float("nan")
-            if not converged:
-                log(f"[sensitivity] WARNING: the run perturbing {label} did not converge")
-        # rank by the verified value; reactions that were not re-run (or did not converge) follow
-        done = sorted((r for r in rxns if np.isfinite(r.s_perturbed)), key=lambda r: -abs(r.s_perturbed))
-        rxns = done + [r for r in rxns if not np.isfinite(r.s_perturbed)]
+        if top > 0:
+            base_file = out / "Concentration.dat"
+            output.write_state(model, res.state, base_file)
+            c2 = copy.deepcopy(cfg)
+            c2.solver.imode = 2
+            c2.paths.restart_file = str(base_file)
+            c2.plots.every = 0
+            c2.evolution.every = 0
+            jobs_args = [(c2, r.label, sc.factor, std, p0, x_base) for r in rxns[:candidates]]
+            log(f"[sensitivity] re-running the {len(jobs_args)} most sensitive reactions (adjoint) with k x {sc.factor:g} "
+                f"({jobs} job{'s' if jobs > 1 else ''})")
+            if jobs > 1:
+                with ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn")) as ex:
+                    results = list(ex.map(_perturbed_run, jobs_args))
+            else:
+                results = [_perturbed_run(a) for a in jobs_args]
+            byl = {r.label: r for r in rxns}
+            for label, s, converged in results:
+                byl[label].s_perturbed = s if converged else float("nan")
+                if not converged:
+                    log(f"[sensitivity] WARNING: the run perturbing {label} did not converge")
+            # rank by the verified value; reactions that were not re-run (or did not converge) follow
+            done = sorted((r for r in rxns if np.isfinite(r.s_perturbed)), key=lambda r: -abs(r.s_perturbed))
+            rxns = done + [r for r in rxns if not np.isfinite(r.s_perturbed)]
 
-    _write_table(out / "Sensitivity.dat", rxns, _name(model, std), p0, x_base, sc.factor)
-    _plot(out / "sensitivity.png", rxns[:top], _name(model, std), p0, sc.factor, cfg.plots.dpi)
-    log(f"\nTop {min(top, len(rxns))} reactions for {_name(model, std)} at {p0:g} Pa "
-        f"(ranked by the re-run S):")
-    log(_format(rxns[:top]))
-    log(f"[sensitivity] results written to {out}")
-    return rxns
+        _write_table(out / f"Sensitivity{tag}.dat", rxns, _name(model, std), p0, x_base, sc.factor)
+        _plot(out / f"sensitivity{tag}.png", rxns[:top], _name(model, std), p0, sc.factor, cfg.plots.dpi)
+        log(f"\nTop {min(top, len(rxns))} reactions for {_name(model, std)} at {p0:g} Pa "
+            f"(ranked by the re-run S):")
+        log(_format(rxns[:top]))
+        log(f"[sensitivity] results written to {out}")
+        results_by_species[name] = rxns
+    return results_by_species[names[0]] if len(names) == 1 else results_by_species
 
 
 # ---------------------------------------------------------------------------
