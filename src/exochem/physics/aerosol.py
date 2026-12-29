@@ -98,7 +98,7 @@ def water_vapor_pressure(T):
                          + np.tanh(0.0415 * (cold - 218.8))
                          * (53.878 - 1331.22 / cold - 9.44523 * np.log(cold) + 0.014025 * cold))
     a = 1.0 - 373.15 / T
-    hot = 101325.0 * np.exp(13.3185 * a - 1.97 * a**2 - 0.6445 * a**3 - 0.1229 * a**4)
+    hot = 101325.0 * np.exp(13.3185 * a - 1.9760 * a**2 - 0.6445 * a**3 - 0.1299 * a**4)
     return np.where(T <= 332.0, murphy_koop, hot)
 
 

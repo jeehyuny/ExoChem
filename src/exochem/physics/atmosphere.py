@@ -198,22 +198,34 @@ def ammonia_saturation(atm: Atmosphere):
     the critical point, 405.4 K).
 
     Clausius-Clapeyron integrated with a latent heat L = a + b T [erg/g] from 1.099006e7 dyn/cm2 at 300 K.
-    The constants are those listed for NH3 in the Photochem data file zahnle_earth.yaml; their original
-    measurements have not been traced.
+    The constants are those listed for NH3 in the Photochem data file zahnle_earth.yaml: a fit to Table 1.20 of
+    Lodders & Fegley (1998), The Planetary Scientist's Companion, and to the NIST critical point.
     """
     return _latent_heat_saturation(atm, mu=17.031, t_ref=300.0, p_ref=1.099006e7, t_triple=195.4, t_critical=405.4,
                                    liquid=(1.622288e10, -8.552054e6), solid=(1.811218e10, 0.0))
 
 
-def sulfur_saturation(atm: Atmosphere):
-    """S8 saturation density [cm-3] (over solid sulfur below the triple point, 392 K, over liquid above; none above
-    the critical point, 675 K).
+# Lyons (2008), J. Sulfur Chem. 29, 269, Table 1: log10(p/atm) = a1 - a2/T, as (a1, a2)
+_S_LIQUID = {2: (7.0240, 6091.2), 3: (6.3428, 6202.2), 4: (6.0028, 6047.5), 5: (5.1609, 4714.8),
+             6: (4.8039, 3814.1), 7: (5.2127, 4113.6), 8: (4.1879, 3269.1)}     # each allotrope S_n over liquid
+_S_ORTHORHOMBIC = (8.7832, 5166.0)     # all vapor over the solid, below 386 K
+_S_MONOCLINIC = (8.4832, 5082.0)       # all vapor over the solid, 386-392 K
 
-    As for NH3, with the constants listed for S8 in the Photochem data file zahnle_earth.yaml (104.922 dyn/cm2 at
-    400 K); their original measurements have not been traced.
+
+def sulfur_saturation(atm: Atmosphere):
+    """S8 saturation density [cm-3] (over solid sulfur below 392 K, over liquid above; none above 675 K).
+
+    Lyons (2008), J. Sulfur Chem. 29, 269, doi:10.1080/17415990802195615.  Over the liquid, the S8 fit of
+    Table 1.  Over the solid, eq. 4: the total vapor over solid sulfur times the share of S8 in the sum of
+    S2 to S8 over the (supercooled) liquid.  The upper limit, 675 K, is the assumption of the Photochem data.
     """
-    return _latent_heat_saturation(atm, mu=256.52, t_ref=400.0, p_ref=104.922, t_triple=392.0, t_critical=675.0,
-                                   liquid=(2.886561e9, -9.053832e5), solid=(2.700081e9, 3.262241e6))
+    tl = atm.tl
+    log_liquid = {n: a1 - a2 / tl for n, (a1, a2) in _S_LIQUID.items()}
+    share = 1.0 / sum(10.0 ** (value - log_liquid[8]) for value in log_liquid.values())     # of S8 in S2..S8
+    a1, a2 = (np.where(tl < 386.0, o, m) for o, m in zip(_S_ORTHORHOMBIC, _S_MONOCLINIC))
+    atmospheres = np.where(tl < 392.0, 10.0 ** (a1 - a2 / tl) * share, 10.0 ** log_liquid[8])
+    n = atmospheres * 101325.0 / KBOLTZMANN / tl * 1e-6
+    return np.where(tl < 675.0, n, np.inf)
 
 
 def sulfuric_acid_saturation(atm: Atmosphere):
@@ -236,16 +248,12 @@ def water_saturation(atm: Atmosphere, reduction: float = 1.0):
 
     Sources (checked 2026-12):
     * over ice: Murphy & Koop (2005), Q. J. R. Meteorol. Soc. 131, 1539, doi:10.1256/qj.04.94.
-    * over liquid: a Richards (1971)-type fit, J. Phys. D 4, 876, doi:10.1088/0022-3727/4/6/520.
-      The published coefficients are 13.3185, -1.9760, -0.6445, -0.1299 with 1 - 373.16/T;
-      this code carries 1.97, 0.1229 and 373.15, inherited from EPACRIS. The two differ by
-      at most 0.15% between 273 and 450 K, so the values were left unchanged. The
-      condensation sink that uses this density comes from EPACRIS; its original reference
-      is not known.
+    * over liquid: Richards (1971), J. Phys. D 4, L15, doi:10.1088/0022-3727/4/4/101 (corrigendum 4, 876).
+      The abstract prints the first coefficient as 13.3815, which is 2% off; 13.3185 is used here.
     """
     tl = atm.tl
     a = 1 - 373.15 / tl
-    over_water = 101325 * np.exp(13.3185 * a - 1.97 * a**2 - 0.6445 * a**3 - 0.1229 * a**4)
+    over_water = 101325 * np.exp(13.3185 * a - 1.9760 * a**2 - 0.6445 * a**3 - 0.1299 * a**4)
     over_ice = np.exp(9.550426 - 5723.265 / tl + 3.53068 * np.log(tl) - 0.00728332 * tl)
     ps = np.where(tl < 273.16, over_ice, over_water)
     return ps / KBOLTZMANN / tl * 1e-6 * reduction

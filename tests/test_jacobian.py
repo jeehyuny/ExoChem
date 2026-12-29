@@ -154,10 +154,13 @@ def test_ammonia_saturation_pressure():
 
 
 def test_sulfur_saturation_pressure():
-    """S8 over sulfur is below 1e-3 Pa at 298 K, and vanishingly small in a cold cloud deck."""
-    t = np.array([150.0, 298.15])
+    """S8 follows Lyons (2008): eq. 4 over the solid, the Table 1 fit over the liquid."""
+    t = np.array([150.0, 298.15, 400.0, 700.0])
     pa = sulfur_saturation(SimpleNamespace(tl=t)) * 1e6 * KBOLTZMANN * t
-    assert pa[0] < 1e-15 and 2e-4 < pa[1] < 1e-3
+    total = 101325.0 * 10.0 ** (8.7832 - 5166.0 / t[:2])          # all sulfur vapor over the solid
+    assert np.all(pa[:2] < total) and np.all(pa[:2] > 0.4 * total)   # S8 is most of it, never more than all
+    np.testing.assert_allclose(pa[2], 101325.0 * 10.0 ** (4.1879 - 3269.1 / 400.0), rtol=1e-12)
+    assert np.isinf(pa[3])
 
 
 @pytest.mark.parametrize("saturation", [0.0, 1.0, 40.0, 1e6, 1e30])
