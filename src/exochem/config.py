@@ -115,6 +115,7 @@ class Solver:
     tspeed: float = 1.0e200
     tmax_total: float = 1.0e200
     minnum: float = 1.0
+    minmix: float = 0.0
     nprint: int = 100
     write_equilibrium: bool = True   # IMODE 0: also write the equilibrium start as Concentration_eq.dat
 
@@ -487,6 +488,8 @@ DOC = {
     "solver.tspeed": "Largest time step as a multiple of the diffusion time across one layer.",
     "solver.tmax_total": "Stop when the accumulated model time [s] exceeds this.",
     "solver.minnum": "Floor on the density [cm-3] in the relative-change criterion, so near-empty species do not limit the step.",
+    "solver.minmix": "The same floor as a mixing ratio, scaled by each layer's density; the larger of the two applies. "
+                     "Species below it are not accurately solved.  0 = off.",
     "solver.write_equilibrium": "IMODE 0 only: save the chemical-equilibrium starting composition as Concentration_eq.dat in out_dir (same format as Concentration.dat, so it can be a restart file or a plots.compare_to reference).",
     "solver.nprint": "Write Concentration.dat and Convergence.dat every N iterations.",
     # evolution

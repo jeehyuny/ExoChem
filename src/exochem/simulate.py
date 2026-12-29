@@ -5,9 +5,10 @@ Each iteration takes one linearised backward-Euler step::
     (I - dt J) (dn/dt) = f(n),        n <- max(n + dt * dn/dt, 0)
 
 The step size is halved until the largest relative change ``max |dn/dt| dt /
-max(n, minnum)`` is below 0.3, then adapted for the next iteration.  The run is
-converged when ``max |dn/dt| / max(n, minnum)`` (ignoring the top 8 layers, where
-escape makes convergence slow) drops below ``solver.tol``.
+max(n, floor)`` is below 0.3, then adapted for the next iteration.  The run is
+converged when ``max |dn/dt| / max(n, floor)`` (ignoring the top 8 layers, where
+escape makes convergence slow) drops below ``solver.tol``.  ``floor`` is ``solver.minnum``, or
+``solver.minmix`` times the layer's number density if that is larger.
 """
 from __future__ import annotations
 
@@ -23,6 +24,12 @@ from .solver import implicit_step
 
 # (emax upper bound, next-step growth factor), checked in this order (C logic)
 _GROWTH = [(0.001, 10.0), (0.003, 5.0), (0.01, 2.0), (0.03, 1.5), (0.05, 1.3), (0.10, 1.1)]
+
+
+
+def density_floor(solver, total_density) -> np.ndarray:
+    """Smallest density [cm-3] used in the relative change, per layer, as a column vector."""
+    return np.maximum(solver.minnum, solver.minmix * np.asarray(total_density))[:, None]
 
 
 def next_step_factor(emax: float) -> float:
@@ -81,6 +88,7 @@ def run(
     y, c, f = (jnp.asarray(a) for a in (state.y, state.c, state.f))
     t, hist, status, converged = 0.0, History(), "max iterations reached", False
     have_f = f.shape[1] > 0
+    floor = density_floor(cfg, model.atm.MM)
     it = -1
     for it in range(nmax):
         st = State(y, c, f)
@@ -94,7 +102,7 @@ def run(
         while emax > 0.3:
             tstep *= 0.5
             dydt = implicit_step(D, L, U, fvec, tstep)
-            rel = np.abs(np.asarray(dydt)) / np.maximum(cfg.minnum, np.asarray(y))
+            rel = np.abs(np.asarray(dydt)) / np.maximum(floor, np.asarray(y))
             if not np.isfinite(rel).all():
                 return Result(State(y, c, f), t, it, False, "singular matrix", hist)
             control = rel[include].max()

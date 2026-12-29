@@ -103,7 +103,9 @@ Every command takes the configuration file. `exochem <command> --help` lists its
 **Sensitivity** reports `S = d ln X / d ln k`, the relative change of the mixing ratio X for a relative change of a
 rate coefficient k. A quick adjoint estimate shortlists reactions (`candidates`), and each is then re-run with k
 multiplied by a factor (default 0.1) and ranked by the result. That includes all feedbacks but takes one model run
-per reaction, so raise `jobs` to run several at once.
+per reaction, so raise `jobs` to run several at once. Each re-run is saved to `sensitivity/reruns.jsonl` as it
+finishes and the progress is printed, so after an interruption the same command continues where it stopped. Delete
+that file to run everything again, for example after updating ExoChem.
 
 **Pathways** starts at a species and follows its largest source reactions back through their reactants, giving each
 reaction's share and absolute rate, at one pressure or integrated over the column.
@@ -198,6 +200,9 @@ All in the output folder.
 
 * Look at `ConvergenceSpecies.dat` for the species that limit the time step, and where.
 * A species that stalls the run can be set to constant (`C`) or fast (`F`) in `Species.dat`.
+* If a gas far too scarce to matter stalls the run, set `solver.minmix` (for example `1.0e-14`): species below that
+  mixing ratio no longer limit the step or the convergence test. Their abundances are then not reliable. To check the
+  other gases, continue the result with `imode: 2` and without `minmix`.
 * Continue a run that reached `solver.nmax` with `imode: 2`.
 
 ## 7. How the model works

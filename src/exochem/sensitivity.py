@@ -22,8 +22,9 @@ feedback and the non-linearity.
 from __future__ import annotations
 
 import copy
+import json
 import multiprocessing as mp
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -166,6 +167,53 @@ def _perturbed_run(args):
     return label, float(np.log(x / x_base) / np.log(factor)), res.converged
 
 
+def _rerun_all(jobs_args, jobs: int, path: Path, log=print) -> list[tuple]:
+    """Run the perturbed cases, saving each one to ``path`` as soon as it finishes.
+
+    A later call reuses the saved results of the same case (reaction, species, pressure, factor, baseline value and
+    solver limits), so an interrupted analysis continues where it stopped.  Delete the file to run everything again.
+    """
+    def key(args):
+        cfg, label, factor, std, p0, x_base = args
+        s = cfg.solver
+        return json.dumps([label, int(std), f"{p0:g}", f"{factor:g}", f"{x_base:.6e}",
+                           s.tol, s.minnum, s.minmix, s.nmax])
+
+    saved = {}
+    if path.exists():
+        for line in path.read_text().splitlines():
+            try:
+                r = json.loads(line)
+                saved[r["key"]] = tuple(r["result"])
+            except (ValueError, KeyError):          # a line cut off when the program was stopped
+                continue
+    results = [saved[key(a)] for a in jobs_args if key(a) in saved]
+    todo = [a for a in jobs_args if key(a) not in saved]
+    total = len(jobs_args)
+    if results:
+        log(f"[sensitivity] {len(results)}/{total} re-runs read from {path.name}")
+
+    with open(path, "a") as f:
+        f.write("\n")                               # keeps a new entry apart from a cut-off line
+
+        def keep(args, result):
+            f.write(json.dumps({"key": key(args), "result": list(result)}) + "\n")
+            f.flush()
+            results.append(result)
+            label, _, converged = result
+            log(f"[sensitivity] {len(results)}/{total} done: {label}" + ("" if converged else "  (not converged)"))
+
+        if jobs > 1 and todo:
+            with ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn")) as ex:
+                futures = {ex.submit(_perturbed_run, a): a for a in todo}
+                for future in as_completed(futures):
+                    keep(futures[future], future.result())
+        else:
+            for a in todo:
+                keep(a, _perturbed_run(a))
+    return results
+
+
 def has_converged_result(cfg: Config) -> bool:
     """True if the output directory holds a converged result that can be restarted from.
 
@@ -237,11 +285,7 @@ def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None,
             jobs_args = [(c2, r.label, sc.factor, std, p0, x_base) for r in rxns[:candidates]]
             log(f"[sensitivity] re-running the {len(jobs_args)} most sensitive reactions (adjoint) with k x {sc.factor:g} "
                 f"({jobs} job{'s' if jobs > 1 else ''})")
-            if jobs > 1:
-                with ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn")) as ex:
-                    results = list(ex.map(_perturbed_run, jobs_args))
-            else:
-                results = [_perturbed_run(a) for a in jobs_args]
+            results = _rerun_all(jobs_args, jobs, out / "reruns.jsonl", log)
             byl = {r.label: r for r in rxns}
             for label, s, converged in results:
                 byl[label].s_perturbed = s if converged else float("nan")
