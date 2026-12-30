@@ -77,7 +77,8 @@ class Model:
         species_file, graphs = ensure_species_list(cfg)        # written from the mechanism files unless one is given
         self.species = sp = tables.load_species(species_file)
         acid_in_model = any(n == "H2SO4" and k == "X" for n, k in zip(sp.name, sp.kind))
-        droplets = acid_in_model and cfg.transport.h2so4_radius > 0 and DROPLET not in sp.name
+        droplets = (acid_in_model and cfg.transport.h2so4_condensation and cfg.transport.h2so4_radius > 0
+                    and DROPLET not in sp.name)
         if droplets:
             _add_droplets(sp)
         nsp = int(sp.std.max())
@@ -151,11 +152,14 @@ class Model:
         self.tcond = jnp.asarray(
             9.0 * mass_amu / 1e3 * np.sqrt(8.0 * KBOLTZMANN * atm.tl / np.pi / 18.0 / mass_amu)
             / t.aerosol_size * 1e6)
-        self.nsat = jnp.asarray(A.water_saturation(atm, t.saturation_reduction))
+        self.nsat = jnp.asarray(A.water_saturation(atm, t.saturation_reduction) if t.h2o_condensation
+                                else np.full(atm.nlayer, np.inf))
         sat = np.full((atm.nlayer, self.nx), np.inf)          # gases that condense as pure solids or liquids
-        for name, saturation in (("NH3", A.ammonia_saturation), ("S8", A.sulfur_saturation),
-                                 ("H2SO4", A.sulfuric_acid_saturation)):
-            sat[:, self.names_x == name] = saturation(atm)[:, None]
+        for name, on, saturation in (("NH3", t.nh3_condensation, A.ammonia_saturation),
+                                     ("S8", t.s8_condensation, A.sulfur_saturation),
+                                     ("H2SO4", t.h2so4_condensation, A.sulfuric_acid_saturation)):
+            if on:
+                sat[:, self.names_x == name] = saturation(atm)[:, None]
         kfac = np.ones((atm.nlayer, self.nx + 1))
         for name in ("NH3", "S8", "H2SO4"):
             kfac[:, :-1][:, self.names_x == name] = condensation_factor(name)

@@ -250,11 +250,12 @@ it only at the highest temperature are reported and left unchanged. Switch this 
 `chemistry.collision_limit`.
 
 **Condensation.** Water above its saturation density is removed at a rate set by `transport.aerosol_size`
-(`transport.saturation_reduction` scales the saturation density). NH3 (as ice or liquid) and S8 (as sulfur) condense in the same way wherever they
-exceed their saturation densities,
-with the narrow ramp described below. NH3 and H2S are likewise removed as solid NH4SH where their
-product exceeds its equilibrium value (the sink rises over a
-narrow ramp, 1% either side of it, which keeps the time step from collapsing); this is on by default and switched off with `transport.nh4sh_condensation: false`.
+(`transport.saturation_reduction` scales the saturation density). NH3 (as ice or liquid) and S8 (as sulfur) condense
+in the same way wherever they exceed their saturation densities, with the narrow ramp described below. NH3 and H2S are
+likewise removed as solid NH4SH where their product exceeds its equilibrium value (the sink rises over a narrow ramp,
+1% either side of it, which keeps the time step from collapsing). Removed material does not return to the gas; only
+H2SO4 in droplets does. Each condensation is on by default and has its own switch: `transport.h2o_condensation`,
+`nh3_condensation`, `s8_condensation`, `nh4sh_condensation` and `h2so4_condensation`.
 
 **Sulfuric acid droplets.** When H2SO4 is in the model, ExoChem adds a column `H2SO4aer`, the H2SO4 held in droplets;
 nothing has to be added to the species list. Gas above saturation goes into the droplets and the droplets evaporate
