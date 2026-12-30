@@ -6,7 +6,7 @@ planet:
   radius_m: 6.9911e+7
   orbit_au: 5.2
   star_spectrum: Library/Star/solar.txt
-  zenith_angle: 57.3                  # degrees
+  zenith_angle: 60                    # degrees
   tidelock: false                   # rotating planet: the flux is halved to average over day and night
 paths:
   data_root: .                      # run from the repository root; it holds Library/ and reaction/
