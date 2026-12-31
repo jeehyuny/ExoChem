@@ -285,9 +285,14 @@ class Model:
         """
         sp, MM = self.species, self.atm.MM[:, None]
         y = MM * sp.mix[self.ix][None, :]
+        st = State(y=y, c=MM * sp.mix[self.ic][None, :], f=MM * sp.mix[self.if_][None, :])
+        self._set_fixed_bottom(st)
+        return st
+
+    def _set_fixed_bottom(self, st: State) -> None:
+        """Hold each species with a fixed lower boundary at the species list's mixing ratio."""
         fix = self.fixed
-        y[0, fix] = sp.lower_flux[self.ix][fix] * MM[0, 0]
-        return State(y=y, c=MM * sp.mix[self.ic][None, :], f=MM * sp.mix[self.if_][None, :])
+        st.y[0, fix] = self.species.lower_flux[self.ix][fix] * self.atm.MM[0]
 
     # ------------------------------------------------------------------
     def initial_state(self) -> State:
@@ -301,6 +306,7 @@ class Model:
             if self.droplets is not None and self.nsp - len(self.particle_x) <= xx.shape[1] < self.nsp:     # written without droplets or their water
                 xx = np.concatenate([xx, np.zeros((atm.nlayer, self.nsp - xx.shape[1]))], axis=1)
             st = State(y=xx[:, self.layout.xcols], c=xx[:, self.layout.ccols], f=xx[:, self.layout.fcols])
+            self._set_fixed_bottom(st)                         # the species list wins over the file
         elif imode == 0:
             from .equilibrium import equilibrium_state
             st = equilibrium_state(self)
