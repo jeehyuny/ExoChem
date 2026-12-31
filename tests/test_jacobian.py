@@ -1,6 +1,7 @@
 """The assembled chemistry Jacobian against automatic differentiation of the source term."""
 from types import SimpleNamespace
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
@@ -113,6 +114,20 @@ def test_droplet_exchange(supersaturation):
     np.testing.assert_allclose(np.asarray(jac), np.asarray(acid.jacobian_autodiff(*args)), rtol=1e-9, atol=1e-9)
 
 
+def test_droplet_properties_can_change_after_compiling():
+    """The droplets are updated during a run, and the compiled chemistry has to see each update."""
+    kin, args = _random_problem(-1, 1)
+    acid = Kinetics(kin.net, Layout(**{**vars(kin.lay), "acid_x": 1, "droplet_x": 3}))
+    one = np.ones(NL)
+    for saturation in (0.5, 5.0):                                  # the first call compiles
+        acid.aerosol = jnp.asarray(np.stack([saturation * one, 0.01 * one, 50.0 * one, 5.0 * one, 0.3 * one], axis=1))
+        reference = jax.vmap(acid._local)(*acid._args(*args))
+        np.testing.assert_allclose(np.asarray(acid.source(*args)), np.asarray(reference), rtol=1e-10, atol=1e-10)
+        source, jac = acid.source_and_jacobian(*args)
+        np.testing.assert_allclose(np.asarray(source), np.asarray(reference), rtol=1e-10, atol=1e-10)
+        np.testing.assert_allclose(np.asarray(jac), np.asarray(acid.jacobian_autodiff(*args)), rtol=1e-9, atol=1e-9)
+
+
 def test_evaporation_is_limited_by_the_droplets():
     """Far below saturation the droplets lose what they hold, without cancellation errors, and empty ones lose nothing."""
     aer = jnp.asarray([1e22, 1e-3, 1e7, 5.0, 0.0])
@@ -125,7 +140,7 @@ def test_droplet_thermodynamics():
     """Zeleznik's table obeys Gibbs-Duhem; a droplet at 298 K with 1.8 % humidity is about 75 wt% acid; drier or
     warmer air gives more concentrated acid and more H2SO4 gas."""
     from exochem.physics import aerosol as ae
-    for t in (200.0, 250.0, 298.15):
+    for t in (200.0, 250.0, 298.15, 350.0):
         x = 0.5 * (ae.X[:48] + ae.X[1:49])
         residual = x * np.diff(ae._MU_ACID[t][:49]) + (1 - x) * np.diff(ae._MU_WATER[t])
         assert np.abs(residual[5:]).max() < 2e-3             # the dilute end is too curved for this difference form

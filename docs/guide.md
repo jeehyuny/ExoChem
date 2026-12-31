@@ -263,7 +263,8 @@ where the air is below saturation. In each layer the acid concentration balances
 much gas is released (activities from Zeleznik 1991), and the exchange rate follows from the number and size of the
 droplets. The droplets mix with the gas, fall, and stay where they reach the ground. `transport.h2so4_radius` (default
 1e-7 m) sets their size, which matters: large droplets fall fast and drain the sulfur from high altitudes.
-`transport.particle_rainout_days` (default 0, no rain) removes them below the tropopause; use about 4 for Earth. The
+`transport.particle_rainout_days` (default 0, no rain) removes them where it can rain: from the ground to the top of
+the lowest region in which water is saturated; use about 4 for Earth. Where water never condenses, nothing rains. The
 number of seed droplets (5 cm-3) and the droplet density are fixed assumptions. `h2so4_radius: 0` switches the
 droplets off, and H2SO4 is then only removed above saturation over 75 wt% acid.
 

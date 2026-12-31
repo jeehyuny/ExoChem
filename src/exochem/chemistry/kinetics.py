@@ -109,8 +109,10 @@ class Kinetics:
             np.array([layout.xcols[i] != 6 for i in range(len(layout.xcols))], dtype=float))
         self._local = self._make_local()
         self._local_jacobian = self._make_jacobian()
-        self.source = jax.jit(self._source)
-        self.source_and_jacobian = jax.jit(self._source_and_jacobian)
+        # self.aerosol changes during a run, so it goes in as an argument: compiled code would keep its first value
+        source, source_and_jacobian = jax.jit(self._source), jax.jit(self._source_and_jacobian)
+        self.source = lambda *args: source(*args, self.aerosol)
+        self.source_and_jacobian = lambda *args: source_and_jacobian(*args, self.aerosol)
         self.fast_equilibrium = jax.jit(self._fast_equilibrium)
 
     # ------------------------------------------------------------------
@@ -224,18 +226,19 @@ class Kinetics:
 
         return jacobian
 
-    def _args(self, y, c, f, J, rain, tcond, nsat):
+    def _args(self, y, c, f, J, rain, tcond, nsat, aerosol=None):
         ksp = jnp.full(y.shape[0], jnp.inf) if self.ksp is None else self.ksp
         sat = jnp.full(y.shape, jnp.inf) if self.sat is None else self.sat
         kfac = jnp.ones((y.shape[0], y.shape[1] + 1)) if self.kfac is None else self.kfac
-        aer = jnp.ones((y.shape[0], 5)) if self.aerosol is None else self.aerosol
+        aerosol = self.aerosol if aerosol is None else aerosol
+        aer = jnp.ones((y.shape[0], 5)) if aerosol is None else aerosol
         return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat, kfac, aer)
 
-    def _source(self, y, c, f, J, rain, tcond, nsat):
-        return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat))
+    def _source(self, y, c, f, J, rain, tcond, nsat, aerosol=None):
+        return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat, aerosol))
 
-    def _source_and_jacobian(self, y, c, f, J, rain, tcond, nsat):
-        args = self._args(y, c, f, J, rain, tcond, nsat)
+    def _source_and_jacobian(self, y, c, f, J, rain, tcond, nsat, aerosol=None):
+        args = self._args(y, c, f, J, rain, tcond, nsat, aerosol)
         s = jax.vmap(self._local)(*args)
         jac = jax.vmap(self._local_jacobian)(*args)
         return s, jac

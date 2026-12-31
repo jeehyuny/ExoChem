@@ -74,7 +74,7 @@ class Transport:
     aerosol_size: float = 1.0e-7   # m (diameter)
     saturation_reduction: float = 1.0
     h2so4_radius: float = 1.0e-7    # m, radius of the sulfuric acid droplets; 0 = no droplets
-    particle_rainout_days: float = 0.0   # lifetime of droplets below the tropopause; 0 = no rain
+    particle_rainout_days: float = 0.0   # lifetime of droplets under water clouds; 0 = no rain
     h2o_condensation: bool = True     # H2O removed where supersaturated
     nh3_condensation: bool = True     # NH3 removed where supersaturated
     s8_condensation: bool = True      # S8 removed where supersaturated
@@ -462,7 +462,7 @@ DOC = {
     "transport.aerosol_size": "Condensed particle diameter [m]; sets how fast supersaturated gas condenses.",
     "transport.saturation_reduction": "Multiplier on the water saturation vapour pressure.",
     "transport.h2so4_radius": "Radius [m] of the sulfuric acid droplets that H2SO4 condenses into and evaporates from; their acid concentration follows the local humidity.  0: no droplets, H2SO4 above saturation over 75 wt% acid is just removed.",
-    "transport.particle_rainout_days": "Lifetime [days] of the droplets below the tropopause, where rain removes them (Earth: about 4).  0: no rain.",
+    "transport.particle_rainout_days": "Lifetime [days] of the droplets where rain removes them: from the ground to the top of the lowest region where water condenses (Earth: about 4).  0: no rain.",
     "transport.h2o_condensation": "true: remove H2O wherever it exceeds its saturation density.",
     "transport.nh3_condensation": "true: remove NH3 wherever it exceeds its saturation density.",
     "transport.s8_condensation": "true: remove S8 wherever it exceeds its saturation density.",

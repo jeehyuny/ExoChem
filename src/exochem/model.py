@@ -16,7 +16,7 @@ from .config import Config
 from .constants import AMU, KBOLTZMANN
 from .io import tables
 from .physics import atmosphere as A
-from .physics.aerosol import SEED_NUMBER, Droplets
+from .physics.aerosol import SEED_NUMBER, Droplets, droplet_rainout
 from .physics.transport import build_transport
 
 
@@ -170,11 +170,6 @@ class Model:
             sat[:, self.layout.acid_x] = np.inf                # H2SO4 goes into droplets instead of being removed
             self.droplets = Droplets(atm.tl, atm.pl, t.h2so4_radius)
             self.settling = self.droplets.settling_velocity(atm.gravity)
-            rain = np.zeros(atm.nlayer)
-            if t.particle_rainout_days > 0:
-                lower = atm.tl[:atm.nlayer // 2]
-                rain[:int(np.argmin(lower)) + 1] = 1.0 / (t.particle_rainout_days * 86400.0)
-            self._droplet_rain = rain
         self.kinetics.sat = jnp.asarray(sat)
         if t.nh4sh_condensation:
             self.kinetics.ksp = jnp.asarray(A.nh4sh_saturation(atm))
@@ -263,9 +258,10 @@ class Model:
         names = self.column_names()
         water = self.full_density(st)[:, names.index("H2O")] if "H2O" in names else np.zeros(self.atm.nlayer)
         saturation, per_particle, self.acid_weight_fraction = self.droplets.state(water)
+        rain = droplet_rainout(water, np.asarray(self.nsat), self.cfg.transport.particle_rainout_days)
         self.kinetics.aerosol = jnp.asarray(np.stack(
             [saturation, self.droplets.collision_coefficient(), per_particle,
-             np.full(self.atm.nlayer, SEED_NUMBER), self._droplet_rain], axis=1))
+             np.full(self.atm.nlayer, SEED_NUMBER), rain], axis=1))
 
     # ------------------------------------------------------------------
     def _from_species_list(self) -> State:

@@ -6,9 +6,9 @@ evaporates from it: warm, dry air gives concentrated acid that releases far more
 
 Sources:
 
-* Activities of H2SO4 and H2O in the solution, 200 to 298.15 K: Table 7 of Zeleznik (1991), J. Phys. Chem. Ref. Data
+* Activities of H2SO4 and H2O in the solution, 200 to 350 K: Table 7 of Zeleznik (1991), J. Phys. Chem. Ref. Data
   20, 1157, doi:10.1063/1.555899, copied by eye from the scanned pages and checked with the Gibbs-Duhem relation.
-  Linear in 1/T between the three temperatures, held constant outside them.
+  Linear in 1/T between the four temperatures, held constant outside them.
 * Vapor pressure of pure H2SO4: Ayers et al. (1980) as corrected by Kulmala & Laaksonen (1990), the expression the
   EPACRIS C code uses.
 * Vapor pressure of liquid water: Murphy & Koop (2005), doi:10.1256/qj.04.94, eq. 10, below 332 K.
@@ -44,6 +44,9 @@ DENSITY = 1800.0
 ACCOMMODATION = 0.65 # Mass Accommodation Coefficient from Poschl et al. 1998, doi:10.1021/jp982809s
 M_ACID, M_WATER = 98.079, 18.015     # g mol-1
 _NA = 6.02214076e23
+# A layer counts as raining when its water is within 1% of saturation (the condensation sink holds a saturated
+# layer at or just above saturation).
+RAIN_SATURATION = 0.99
 
 
 def _a(text):
@@ -68,6 +71,11 @@ _MU_ACID = {
         4.8110 4.2915 3.8109 3.3689 2.9648 2.5979 2.2671 1.9712 1.7090 1.4786
         1.2782 1.1056 .9585 .8344 .7305 .6439 .5718 .5112 .4591 .4130
         .3701 .3286 .2866 .2431 .1980 .1520 .1068 .0655 .0309 .0000"""),
+    350.0: _a("""22.6005 20.5641 18.8995 17.4401 16.1355 14.9564 13.8816 12.8938 11.9794 11.1271
+        10.3279 9.5748 8.8622 8.1860 7.5431 6.9315 6.3498 5.7971 5.2731 4.7778
+        4.3113 3.8740 3.4661 3.0879 2.7396 2.4212 2.1325 1.8731 1.6423 1.4391
+        1.2624 1.1105 .9818 .8741 .7853 .7127 .6540 .6063 .5669 .5333
+        .5030 .4737 .4438 .4120 .3779 .3417 .3050 .2701 .2393 .2085"""),
 }
 _MU_WATER = {
     200.0: _a(""".8906 .9627 1.0947 1.2848 1.5249 1.8067 2.1235 2.4700 2.8424 3.2383
@@ -85,8 +93,13 @@ _MU_WATER = {
         5.2936 5.6855 6.0785 6.4703 6.8584 7.2402 7.6131 7.9745 8.3220 8.6533
         8.9666 9.2602 9.5331 9.7849 10.0160 10.2277 10.4226 10.6044 10.7785 10.9522
         11.1347 11.3380 11.5765 11.8681 12.2345 12.7021 13.3054 14.0992 15.2470"""),
+    350.0: _a(""".1511 .2131 .3003 .4099 .5387 .6842 .8447 1.0189 1.2061 1.4059
+        1.6182 1.8431 2.0806 2.3307 2.5932 2.8679 3.1544 3.4520 3.7596 4.0763
+        4.4004 4.7302 5.0639 5.3991 5.7337 6.0650 6.3904 6.7073 7.0131 7.3053
+        7.5816 7.8399 8.0788 8.2972 8.4948 8.6721 8.8309 8.9738 9.1054 9.2318
+        9.3612 9.5042 9.6741 9.8876 10.1651 10.5323 11.0233 11.6946 12.7211"""),
 }
-_PURE_WATER = {200.0: 0.8400, 250.0: 0.1499, 298.15: 0.0}     # -mu/RT of pure water (mole fraction 0)
+_PURE_WATER = {200.0: 0.8400, 250.0: 0.1499, 298.15: 0.0, 350.0: 0.1104}     # -mu/RT of pure water (mole fraction 0)
 _T = np.array(sorted(_MU_ACID))
 
 
@@ -109,10 +122,30 @@ def pure_acid_vapor_pressure(T):
 
 
 def _at_temperatures(table, T):
-    """``(nlayer, nvalues)``: a table of values at the three temperatures, linear in 1/T."""
+    """``(nlayer, nvalues)``: a table of values at the four temperatures, linear in 1/T."""
     u = 1.0 / np.clip(T, _T[0], _T[-1])
     values = np.array([table[t] for t in _T])
     return np.stack([np.interp(u, 1.0 / _T[::-1], column[::-1]) for column in values.T], axis=1)
+
+
+def droplet_rainout(water, saturation, days: float):
+    """Rain-out rate [s-1] of the droplets in every layer (layers ordered from the ground up).
+
+    Rain forms where water condenses, and falls to the ground: droplets are removed with a lifetime of ``days``
+    from the lowest layer up to the top of the lowest region of saturated water.  Saturation higher up, above a dry
+    gap (mesospheric clouds), does not count.  No saturated layer, or ``days`` = 0: no rain.
+
+    ``water`` and ``saturation`` are the H2O density and its saturation density [cm-3].
+    """
+    water = np.asarray(water, float)
+    rain = np.zeros(water.shape)
+    wet = (water > 0) & (water >= RAIN_SATURATION * np.asarray(saturation, float))
+    if days > 0 and wet.any():
+        base = int(np.argmax(wet))
+        dry = np.flatnonzero(~wet[base:])
+        top = base + int(dry[0]) if dry.size else water.size
+        rain[:top] = 1.0 / (days * 86400.0)
+    return rain
 
 
 class Droplets:
