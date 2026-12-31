@@ -29,6 +29,7 @@ from .network import Network
 NH4SH_RAMP = 0.01
 
 # Smoothing [cm-3] of the switch between condensing onto droplets and evaporating from them.
+WATER_UPTAKE = 1.0      # s-1, relaxation of droplet water to equilibrium (fast against transport)
 AEROSOL_EPS = 1.0e2 # cm-3, "epsilon": small width that rounds off the condense/evaporate switch so the solver does not stall
 
 
@@ -86,6 +87,7 @@ class Layout:
     h2s_x: int = -1
     acid_x: int = -1        # positions of H2SO4 gas and of its droplets within xcols
     droplet_x: int = -1
+    dwater_x: int = -1
 
 
 class Kinetics:
@@ -134,7 +136,7 @@ class Kinetics:
 
         nh3_x, h2s_x = self.lay.nh3_x, self.lay.h2s_x
 
-        acid_x, droplet_x = self.lay.acid_x, self.lay.droplet_x
+        acid_x, droplet_x, dwater_x = self.lay.acid_x, self.lay.droplet_x, self.lay.dwater_x
 
         def local(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, kfac, aer):
             x = self._full(y, c, f)
@@ -160,6 +162,10 @@ class Kinetics:
             if droplet_x >= 0:                        # H2SO4 gas <-> droplets; droplets rain out
                 into = droplet_exchange(y[acid_x], y[droplet_x], aer)[0]
                 dy = dy.at[acid_x].add(-into).at[droplet_x].add(into - aer[4] * y[droplet_x])
+            if dwater_x >= 0:                         # water vapor <-> water in the droplets
+                h = jnp.maximum(aer[5] + aer[6] * (y[water_x] - aer[7]), 0.0)
+                up = WATER_UPTAKE * (y[droplet_x] * h - y[dwater_x])
+                dy = dy.at[water_x].add(-up).at[dwater_x].add(up - aer[4] * y[dwater_x])
             return dy
 
         return local
@@ -192,7 +198,7 @@ class Kinetics:
 
         nh3_x, h2s_x = self.lay.nh3_x, self.lay.h2s_x
 
-        acid_x, droplet_x = self.lay.acid_x, self.lay.droplet_x
+        acid_x, droplet_x, dwater_x = self.lay.acid_x, self.lay.droplet_x, self.lay.dwater_x
 
         def jacobian(y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, kfac, aer):
             x = self._full(y, c, f)
@@ -222,6 +228,14 @@ class Kinetics:
                 _, d_gas, d_drop = droplet_exchange(y[acid_x], y[droplet_x], aer)
                 jac = jac.at[acid_x, acid_x].add(-d_gas).at[acid_x, droplet_x].add(-d_drop)
                 jac = jac.at[droplet_x, acid_x].add(d_gas).at[droplet_x, droplet_x].add(d_drop - aer[4])
+            if dwater_x >= 0:
+                h = aer[5] + aer[6] * (y[water_x] - aer[7])
+                d_np = WATER_UPTAKE * jnp.maximum(h, 0.0)
+                d_nw = jnp.where(h > 0, WATER_UPTAKE * y[droplet_x] * aer[6], 0.0)
+                jac = jac.at[water_x, droplet_x].add(-d_np).at[water_x, water_x].add(-d_nw)
+                jac = jac.at[water_x, dwater_x].add(WATER_UPTAKE)
+                jac = jac.at[dwater_x, droplet_x].add(d_np).at[dwater_x, water_x].add(d_nw)
+                jac = jac.at[dwater_x, dwater_x].add(-WATER_UPTAKE - aer[4])
             return jac
 
         return jacobian
@@ -231,7 +245,7 @@ class Kinetics:
         sat = jnp.full(y.shape, jnp.inf) if self.sat is None else self.sat
         kfac = jnp.ones((y.shape[0], y.shape[1] + 1)) if self.kfac is None else self.kfac
         aerosol = self.aerosol if aerosol is None else aerosol
-        aer = jnp.ones((y.shape[0], 5)) if aerosol is None else aerosol
+        aer = jnp.ones((y.shape[0], 8)) if aerosol is None else aerosol
         return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat, kfac, aer)
 
     def _source(self, y, c, f, J, rain, tcond, nsat, aerosol=None):

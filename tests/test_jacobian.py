@@ -114,6 +114,28 @@ def test_droplet_exchange(supersaturation):
     np.testing.assert_allclose(np.asarray(jac), np.asarray(acid.jacobian_autodiff(*args)), rtol=1e-9, atol=1e-9)
 
 
+@pytest.mark.parametrize("uptake", [0.5, 3.0])          # droplets releasing water, taking it up
+def test_droplet_water(uptake):
+    """Vapor and droplets trade water exactly, only rain removes it, and the Jacobian matches autodiff."""
+    kin, args = _random_problem(0, 1)                        # H2O is column 0
+    wet = Kinetics(kin.net, Layout(**{**vars(kin.lay), "acid_x": 1, "droplet_x": 3, "dwater_x": 4}))
+    y = np.asarray(args[0]) * 1e3
+    args = (jnp.asarray(y), *args[1:])
+    rain, one = 0.3, np.ones(NL)
+    h = uptake * y[:, 4] / y[:, 3]                           # water per H2SO4 the droplets should hold
+    slope = 0.1 * h / y[:, 0]
+    wet.aerosol = jnp.asarray(np.stack([y[:, 1], 0.01 * one, 50.0 * one, 5.0 * one, rain * one,
+                                        h, slope, y[:, 0]], axis=1))
+    dry = Kinetics(kin.net, Layout(**{**vars(kin.lay), "acid_x": 1, "droplet_x": 3}))
+    dry.aerosol = wet.aerosol
+    source, jac = wet.source_and_jacobian(*args)
+    change = np.asarray(source) - np.asarray(dry.source(*args))
+    np.testing.assert_allclose(change[:, 0] + change[:, 4], -rain * y[:, 4], rtol=1e-6)
+    np.testing.assert_allclose(change[:, 0], -(y[:, 3] * h - y[:, 4]), rtol=1e-6)
+    assert np.allclose(np.delete(change, [0, 4], axis=1), 0.0)
+    np.testing.assert_allclose(np.asarray(jac), np.asarray(wet.jacobian_autodiff(*args)), rtol=1e-9, atol=1e-9)
+
+
 def test_droplet_properties_can_change_after_compiling():
     """The droplets are updated during a run, and the compiled chemistry has to see each update."""
     kin, args = _random_problem(-1, 1)

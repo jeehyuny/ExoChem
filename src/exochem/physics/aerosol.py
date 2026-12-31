@@ -178,6 +178,17 @@ class Droplets:
         per_particle = 4.0 / 3.0 * np.pi * self.radius**3 * DENSITY * np.maximum(w, 0.05) / (M_ACID * 1e-3) * _NA
         return saturation, per_particle, w
 
+    def water_per_acid(self, n_water):
+        """Water molecules dissolved per H2SO4 in the droplets, (1 - x) / x, for water vapor ``n_water`` [cm-3].
+
+        The droplet is always in balance with the vapor around it.  Below the driest humidity of the table the
+        water goes to zero with the humidity; x is held above 0.02 where the air is close to saturated.
+        """
+        humidity = np.asarray(n_water) * 1e6 * KBOLTZMANN * self.T / water_vapor_pressure(self.T)
+        x = self.composition(humidity)[0]
+        driest = np.exp(self._ln_aw[:, -1])
+        return (1.0 - x) / np.maximum(x, 0.02) * np.minimum(1.0, humidity / driest)
+
     def collision_coefficient(self):
         """Gas-particle exchange rate [s-1] per particle cm-3 (kinetic to diffusive regime, Fuchs-Sutugin)."""
         speed = np.sqrt(8.0 * KBOLTZMANN * self.T / (np.pi * M_ACID * 1e-3 / _NA))

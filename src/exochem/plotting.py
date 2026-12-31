@@ -211,7 +211,7 @@ class Monitor:
         # all gas molecules over P/kT: stays at 1 unless gas is lost or gained
         gas = np.ones(xx.shape[1], dtype=bool)
         if self.model.droplets is not None:
-            gas[self.model.std_x[self.model.layout.droplet_x] - 1] = False
+            gas[self.model.std_x[self.model.particle_x] - 1] = False
         ax.plot(_positive(_ratio(xx[:, gas], atm.pl, atm.tl).sum(axis=1)), atm.pl, color="0.55", lw=2.0, ls=":",
                 label="total gas / (P/kT)")
         self._finish(ax, ref)

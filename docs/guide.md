@@ -268,6 +268,11 @@ the lowest region in which water is saturated; use about 4 for Earth. Where wate
 number of seed droplets (5 cm-3) and the droplet density are fixed assumptions. `h2so4_radius: 0` switches the
 droplets off, and H2SO4 is then only removed above saturation over 75 wt% acid.
 
+If H2O is in the model, ExoChem also adds `H2SO4aerH2O`, the water dissolved in the same droplets (molecules cm-3, on top
+of the one used to make each H2SO4). The droplets stay in balance with the humidity around them: they take this water
+from the vapor, carry it down as they fall and give it back where they evaporate. This matters where droplets hold as
+much water as the air does, as above the clouds of Venus, and hardly at all on Earth.
+
 ### Photolysis
 
 The stellar beam is attenuated by absorption and Rayleigh scattering, and the diffuse light is computed with a
