@@ -169,13 +169,11 @@ def rainout_rates(cfg: Config, atm: Atmosphere, nsp: int) -> np.ndarray:
 def nh4sh_saturation(atm: Atmosphere):
     """Equilibrium product n(NH3) n(H2S) [cm-6] over solid NH4SH.
 
-    log10(p_NH3 p_H2S / bar**2) = 14.82 - 4705 / T, after Lewis (1969), Icarus 10, 365.
-    The coefficients were read from eq. 12 of arXiv:2509.04034, which prints "ln K" and no
-    units; log10 and bar are used here because they put Jupiter's cloud base near 2 bar.
-    Check against the original paper before relying on the exact numbers.
+    log10(p_NH3 p_H2S / atm**2) = 14.82 - 4705 / T: eq. 25 of Lewis (1969), Icarus 10, 365, pressures in
+    atmospheres.
     """
-    per_bar = 1e5 / KBOLTZMANN / atm.tl * 1e-6                  # cm-3 per bar
-    return 10.0 ** (14.82 - 4705.0 / atm.tl) * per_bar**2
+    per_atm = 101325.0 / KBOLTZMANN / atm.tl * 1e-6             # cm-3 per atmosphere
+    return 10.0 ** (14.82 - 4705.0 / atm.tl) * per_atm**2
 
 
 def _latent_heat_saturation(atm, mu, t_ref, p_ref, t_triple, t_critical, liquid, solid):

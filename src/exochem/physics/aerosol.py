@@ -9,8 +9,7 @@ Sources:
 * Activities of H2SO4 and H2O in the solution, 200 to 350 K: Table 7 of Zeleznik (1991), J. Phys. Chem. Ref. Data
   20, 1157, doi:10.1063/1.555899, copied by eye from the scanned pages and checked with the Gibbs-Duhem relation.
   Linear in 1/T between the four temperatures, held constant outside them.
-* Vapor pressure of pure H2SO4: Ayers et al. (1980) as corrected by Kulmala & Laaksonen (1990), the expression the
-  EPACRIS C code uses.
+* Vapor pressure of pure H2SO4: Ayers et al. (1980) as corrected by Kulmala & Laaksonen (1990), doi:10.1063/1.459519, eq. 7.
 * Vapor pressure of liquid water: Murphy & Koop (2005), doi:10.1256/qj.04.94, eq. 10, below 332 K.
 * Mass accommodation coefficient of H2SO4 0.65: Poeschl et al. (1998), doi:10.1021/jp982809s.
 
@@ -104,7 +103,7 @@ _T = np.array(sorted(_MU_ACID))
 
 
 def water_vapor_pressure(T):
-    """Saturation vapor pressure [Pa] over liquid water, supercooled or not."""
+    """Saturation vapor pressure [Pa] over liquid water, supercooled or not. eqn 10.  Murphy & Koop (2005), doi:10.1256/qj.04.94."""
     T = np.asarray(T, float)
     cold = np.minimum(T, 332.0)
     murphy_koop = np.exp(54.842763 - 6763.22 / cold - 4.210 * np.log(cold) + 0.000367 * cold
@@ -116,7 +115,7 @@ def water_vapor_pressure(T):
 
 
 def pure_acid_vapor_pressure(T):
-    """Vapor pressure [Pa] of pure liquid H2SO4."""
+    """Vapor pressure [Pa] of pure liquid H2SO4. eqn 7.  Ayers et al. (1980), as corrected by Kulmala & Laaksonen (1990), doi:10.1063/1.459519."""
     return 101325.0 * np.exp(-11.9521 + 10156.0 * (-1.0 / T + 1.0 / 360.0
                                                    + 0.38 / 545.0 * (1.0 + np.log(360.0 / T) - 360.0 / T)))
 
