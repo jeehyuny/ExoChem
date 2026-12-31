@@ -28,11 +28,17 @@ OPACITY_GASES = {
     "NH3": "NH3", "N2O": "N2O", "NO": "NO", "NO2": "NO2", "HNO3": "HNO3", "H2S": "H2S", "SO2": "SO2", "OCS": "COS",
 }
 # Rayleigh scatterers: species name -> refractive-index formula of rayleigh_cross_section
-RAYLEIGH_GASES = {"H2": 6, "He": 2, "N2": 3, "CO2": 1, "CH4": 5, "NH3": 4}
+RAYLEIGH_GASES = {"H2": 6, "He": 2, "N2": 3, "CO2": 1, "CH4": 5, "NH3": 4, "O2": 7, "H2O": 8, "CO": 9}
+# n - 1 = A (1 + B / wavelength_um^2) as (A, B), for refractive-index formulas 7-9
+# (O2 and CO: Penndorf 1957; H2O: air scaled by 0.85, Ranjan & Sasselov 2017)
+CAUCHY_GASES = {7: (26.63e-5, 5.07e-3), 8: (24.4e-5, 5.67e-3), 9: (32.7e-5, 8.1e-3)}
 # collision-induced absorption: (file, partner A, partner B)
 CIA_PAIRS = [
     ("H2-H2", "H2", "H2"), ("H2-He", "H2", "He"), ("H2-H", "H2", "H"),
     ("N2-N2", "N2", "N2"), ("N2-H2", "N2", "H2"), ("CO2-CO2", "CO2", "CO2"),
+    ("CH4-CH4", "CH4", "CH4"), ("N2-O2", "N2", "O2"), ("O2-O2", "O2", "O2"), ("H2-CH4", "H2", "CH4"),
+    ("CO2-CH4", "CO2", "CH4"), ("CO2-H2", "CO2", "H2"), ("N2-CH4", "N2", "CH4"),
+    ("H2O-H2O", "H2O", "H2O"), ("H2O-N2", "H2O", "N2"),     # MT_CKD water continuum
 ]
 
 
@@ -69,6 +75,9 @@ def rayleigh_cross_section(wl_nm: np.ndarray, ref_idx_type: int) -> np.ndarray:
         n = np.full_like(x, 1.00038)
     elif ref_idx_type == 5:
         n = np.full_like(x, 1.00045)
+    elif ref_idx_type in CAUCHY_GASES:
+        a, b = CAUCHY_GASES[ref_idx_type]
+        n = 1 + a * (1 + b / x**2)
     else:
         raise NotImplementedError(f"ref_idx_type {ref_idx_type}")
     n = np.maximum(n, 1.0)
