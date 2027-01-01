@@ -192,7 +192,7 @@ def rate_of(asm, t, direction: str, T: float, P: float):
 
     rx = t.rx
     M = P / (K_BOLTZMANN * T) * 1e-6
-    kf = float(np.asarray(rx.forward(T, P, rx.default_efficiency * M)))
+    kf = float(np.asarray(rx.forward(T, P, (rx.default_efficiency or 1.0) * M)))   # named collider: as if pure
     if direction == "forward":
         return kf
     g = {n: th.g_rt for n, th in asm.thermo.items()}
@@ -204,7 +204,7 @@ def rate_of(asm, t, direction: str, T: float, P: float):
     return kf * math.exp(dg - dn * math.log(P_STANDARD / (K_BOLTZMANN * T) * 1e-6))
 
 
-def correct_reaction(asm, t, kf, kr, tl, pl, threebody, transport, tmin, tmax):
+def correct_reaction(asm, t, kf, kr, tl, pl, threebody, transport, tmin, tmax, m_ratio=None):
     """Apply :func:`limit_rate` to the forward and reverse rate of one thermal reaction.
 
     ``kf``, ``kr`` are the rate coefficients at the layers (``tl`` [K], ``pl`` [Pa]).  Detailed balance is kept:
@@ -233,7 +233,8 @@ def correct_reaction(asm, t, kf, kr, tl, pl, threebody, transport, tmin, tmax):
     def corner(T):
         Ta = np.full(tl.shape, float(T))                      # some rate laws need T and P of equal shape
         M = pl / (K_BOLTZMANN * Ta) * 1e-6
-        k = np.broadcast_to(np.asarray(rx.forward(Ta, pl, rx.default_efficiency * M), float), tl.shape).copy()
+        share = rx.default_efficiency if m_ratio is None else m_ratio   # [M] over the total density
+        k = np.broadcast_to(np.asarray(rx.forward(Ta, pl, share * M), float), tl.shape).copy()
         return k * (threebody if rx.has_third_body else 1.0)
 
     f_l, f_h, f_t = f_of(tmin), f_of(tmax), f_of(tl)

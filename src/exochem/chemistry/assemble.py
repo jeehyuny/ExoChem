@@ -29,6 +29,7 @@ class ThermalReaction:
     reactants: tuple           # species-list numbers
     products: tuple
     rx: Reaction
+    efficiencies: dict = field(default_factory=dict)   # species number -> third-body efficiency (listed ones only)
 
 
 @dataclass
@@ -166,7 +167,10 @@ def assemble(species_rows, rmg_yaml, rmg_species, manual_yaml, manual_species, p
             if len(r) > 3 or len(p) > 3:
                 too_big += 1
                 continue
-            asm.reactions.append(ThermalReaction(kind, rx.index, tuple(r), tuple(p), rx))
+            efficiencies = {to_num[s]: v for s, v in rx.efficiencies.items() if to_num.get(s) is not None}
+            if rx.has_third_body and rx.default_efficiency == 0.0 and not efficiencies:
+                warnings.warn(f"reaction '{rx.equation}': its collision partner is not in the species list, so its rate is zero")
+            asm.reactions.append(ThermalReaction(kind, rx.index, tuple(r), tuple(p), rx, efficiencies))
             kept += 1
         return kept, dropped, too_big
 

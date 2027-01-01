@@ -11,6 +11,7 @@ follows (rates, source terms, Jacobian) is generic code over these arrays.
 from __future__ import annotations
 
 import re
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -61,6 +62,33 @@ class Network:
     p_prod: np.ndarray      # (nP, 3)
     p_lib: np.ndarray       # (nP, 8) photolysis table rows: reactant, products, wavelength window, channel
     collision_log: list = field(default_factory=list)   # Correction records (collision-limit treatment)
+    # third bodies whose efficiencies depend on the composition
+    third_bodies: list = field(default_factory=list)    # (column of kf, ThermalReaction)
+    layer_rates: object = None                          # (ThermalReaction, M / total density) -> (kf, kr, corrections)
+    total_density: np.ndarray = None                    # (nlayer,) [cm-3]
+    scale: np.ndarray = None                            # (n,) factor on each rate, used by the sensitivity analysis
+    _warned: set = field(default_factory=set)
+
+    def update_third_bodies(self, x) -> None:
+        """Rates of the reactions with listed efficiencies or a named collider, for the densities ``x`` (nlayer, nsp).
+
+        The third-body density is ``[M] = sum_i e_i n_i``: ``e_i`` is the listed efficiency of species i and otherwise
+        the default one, 1 for ``+ M`` and 0 for a named collider such as ``(+N2)``.
+        """
+        x = np.asarray(x, float)
+        for col, t in self.third_bodies:
+            default = t.rx.default_efficiency
+            M = default * self.total_density
+            for number, e in t.efficiencies.items():
+                M = M + (e - default) * x[:, number - 1]
+            ratio = np.maximum(M, 0.0) / self.total_density
+            if default == 0.0 and t.efficiencies and ratio.max() < 1e-3 and col not in self._warned:
+                self._warned.add(col)
+                warnings.warn(f"reaction '{t.rx.equation}': its collision partner is a trace gas here (mixing ratio "
+                              f"below 1e-3), so the reaction is very slow; check that the rate suits this atmosphere")
+            kf, kr, _ = self.layer_rates(t, ratio)
+            self.kf[:, col] = kf * self.scale[col]
+            self.kr[:, col] = kr * self.scale[col]
 
     @property
     def n_thermal(self) -> int:
@@ -81,7 +109,7 @@ def build_network_assembled(asm, tl: np.ndarray, pl: np.ndarray, MM: np.ndarray,
     """Network from an :class:`~exochem.chemistry.assemble.Assembly` (RMG YAML + manual YAML + photolysis).
 
     Forward rates come from each reaction's own rate law, with the total density as the third-body
-    concentration (collision efficiencies are not applied).  Reverse rates follow from detailed balance with
+    concentration until :meth:`Network.update_third_bodies` applies the collision efficiencies.  Reverse rates follow from detailed balance with
     the thermo of the species (``Kc = exp(-dG/RT) (P0/kT)^dn``); reactions that involve one of the
     :data:`IRREVERSIBLE_NAMES` species, or are written ``=>``, have none.  ``threebody`` scales every reaction that needs a third body.
     ``collision`` = ``(transport, tmin, tmax)`` switches on the collision-limit treatment of
@@ -93,10 +121,12 @@ def build_network_assembled(asm, tl: np.ndarray, pl: np.ndarray, MM: np.ndarray,
     irrev = irreversible_columns(asm)
     g = {n: np.asarray(t.g_rt(tl), float) for n, t in asm.thermo.items()}
     c0 = P_STANDARD / (K_BOLTZMANN * tl) * 1e-6                     # standard-state density [cm-3]
-    kind, std, react, prod, kf_l, kr_l, log = [], [], [], [], [], [], []
-    for t in asm.reactions:
+
+    def layer_rates(t, ratio):
+        """``(kf, kr, corrections)`` of one reaction at every layer, with ``[M] = ratio * total density``."""
         rx = t.rx
-        k = np.broadcast_to(np.asarray(rx.forward(tl, pl, rx.default_efficiency * MM), float), (nl,)).copy()
+        k = np.broadcast_to(np.asarray(rx.forward(tl, pl, ratio * MM), float), (nl,)).copy()
+        logs = []
         if rx.has_third_body:
             k = k * threebody
         kr = np.zeros(nl)
@@ -109,8 +139,15 @@ def build_network_assembled(asm, tl: np.ndarray, pl: np.ndarray, MM: np.ndarray,
             kr = np.nan_to_num(kr, nan=0.0, posinf=0.0)
         if collision is not None:
             from .collision import correct_reaction
-            k, kr, logs = correct_reaction(asm, t, k, kr, tl, pl, threebody, *collision)
-            log.extend(logs)
+            k, kr, logs = correct_reaction(asm, t, k, kr, tl, pl, threebody, *collision, m_ratio=ratio)
+        return k, kr, logs
+
+    kind, std, react, prod, kf_l, kr_l, log, third_bodies = [], [], [], [], [], [], [], []
+    for t in asm.reactions:
+        k, kr, logs = layer_rates(t, t.rx.default_efficiency)
+        log.extend(logs)
+        if t.rx.has_third_body and t.efficiencies:
+            third_bodies.append((len(kind), t))
         kind.append(t.kind)
         std.append(t.index)
         react.append(_pad(list(t.reactants), nsp))
@@ -125,5 +162,7 @@ def build_network_assembled(asm, tl: np.ndarray, pl: np.ndarray, MM: np.ndarray,
         nsp=nsp, kind=kind, std=np.array(std, dtype=int), react=np.array(react), prod=np.array(prod),
         kf=np.stack(kf_l, axis=1), kr=np.stack(kr_l, axis=1), p_std=p_std, p_react=P[:, 0] - 1,
         p_prod=np.array([_pad(list(r[1:4]), nsp) for r in P]).reshape(-1, 3), p_lib=P, collision_log=log,
+        third_bodies=third_bodies, layer_rates=layer_rates, total_density=np.asarray(MM, float),
+        scale=np.ones(len(kind)),
     )
 

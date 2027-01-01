@@ -113,9 +113,11 @@ class Kinetics:
         self._local_jacobian = self._make_jacobian()
         # self.aerosol changes during a run, so it goes in as an argument: compiled code would keep its first value
         source, source_and_jacobian = jax.jit(self._source), jax.jit(self._source_and_jacobian)
-        self.source = lambda *args: source(*args, self.aerosol)
-        self.source_and_jacobian = lambda *args: source_and_jacobian(*args, self.aerosol)
-        self.fast_equilibrium = jax.jit(self._fast_equilibrium)
+        # the rates change with the composition too (third bodies)
+        self.source = lambda *args: source(*args, self.aerosol, self.kf, self.kr)
+        self.source_and_jacobian = lambda *args: source_and_jacobian(*args, self.aerosol, self.kf, self.kr)
+        fast = jax.jit(self._fast_equilibrium)
+        self.fast_equilibrium = lambda *args: fast(*args, self.kf, self.kr)
 
     # ------------------------------------------------------------------
     def _full(self, y, c, f):
@@ -240,19 +242,24 @@ class Kinetics:
 
         return jacobian
 
-    def _args(self, y, c, f, J, rain, tcond, nsat, aerosol=None):
+    def set_rates(self, kf, kr) -> None:
+        self.kf, self.kr = jnp.asarray(kf), jnp.asarray(kr)
+
+    def _args(self, y, c, f, J, rain, tcond, nsat, aerosol=None, kf=None, kr=None):
         ksp = jnp.full(y.shape[0], jnp.inf) if self.ksp is None else self.ksp
         sat = jnp.full(y.shape, jnp.inf) if self.sat is None else self.sat
         kfac = jnp.ones((y.shape[0], y.shape[1] + 1)) if self.kfac is None else self.kfac
         aerosol = self.aerosol if aerosol is None else aerosol
         aer = jnp.ones((y.shape[0], 8)) if aerosol is None else aerosol
-        return (y, c, f, self.kf, self.kr, J, rain, tcond, nsat, ksp, sat, kfac, aer)
+        kf = self.kf if kf is None else kf
+        kr = self.kr if kr is None else kr
+        return (y, c, f, kf, kr, J, rain, tcond, nsat, ksp, sat, kfac, aer)
 
-    def _source(self, y, c, f, J, rain, tcond, nsat, aerosol=None):
-        return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat, aerosol))
+    def _source(self, y, c, f, J, rain, tcond, nsat, aerosol=None, kf=None, kr=None):
+        return jax.vmap(self._local)(*self._args(y, c, f, J, rain, tcond, nsat, aerosol, kf, kr))
 
-    def _source_and_jacobian(self, y, c, f, J, rain, tcond, nsat, aerosol=None):
-        args = self._args(y, c, f, J, rain, tcond, nsat, aerosol)
+    def _source_and_jacobian(self, y, c, f, J, rain, tcond, nsat, aerosol=None, kf=None, kr=None):
+        args = self._args(y, c, f, J, rain, tcond, nsat, aerosol, kf, kr)
         s = jax.vmap(self._local)(*args)
         jac = jax.vmap(self._local_jacobian)(*args)
         return s, jac
@@ -262,7 +269,7 @@ class Kinetics:
         return jax.vmap(jax.jacfwd(self._local, argnums=0))(*self._args(y, c, f, J, rain, tcond, nsat))
 
     # ------------------------------------------------------------------
-    def _fast_equilibrium(self, y, c, f, J):
+    def _fast_equilibrium(self, y, c, f, J, kf, kr):
         """n_F = P_F / L_F for the photochemical-equilibrium species (per layer)."""
         nsp = self.lay.nsp
 
@@ -286,4 +293,4 @@ class Kinetics:
                 L = L.at[self.p[s]].add(kr * ps[o[0]] * ps[o[1]])
             return (P / (L + 1e-24))[self.fcols]
 
-        return jax.vmap(one)(y, c, f, self.kf, self.kr, J)
+        return jax.vmap(one)(y, c, f, kf, kr, J)

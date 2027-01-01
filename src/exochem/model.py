@@ -211,6 +211,7 @@ class Model:
             hit = np.array([i for i, (k, s) in enumerate(zip(net.kind, net.std)) if k == kind and s == n], int)
             net.kf[:, hit] *= factor
             net.kr[:, hit] *= factor
+            net.scale[hit] *= factor
         if hit.size == 0:
             raise ValueError(f"reaction {label} is not part of this model's reaction list")
 
@@ -230,6 +231,9 @@ class Model:
         and from them the molecular diffusion, escape and transport matrix.
         """
         sp = self.species
+        if self.network.third_bodies:
+            self.network.update_third_bodies(self.full_density(st))
+            self.kinetics.set_rates(self.network.kf, self.network.kr)
         n = np.concatenate([np.asarray(st.y), np.asarray(st.c), np.asarray(st.f)], axis=1)
         mass = np.concatenate([sp.mass[self.ix], sp.mass[self.ic], sp.mass[self.if_]]).astype(float)
         names = np.array([sp.name[i] for i in (*self.ix, *self.ic, *self.if_)])
@@ -289,9 +293,15 @@ class Model:
         self._set_fixed_bottom(st)
         return st
 
-    def _set_fixed_bottom(self, st: State) -> None:
-        """Hold each species with a fixed lower boundary at the species list's mixing ratio."""
+    def _set_fixed_bottom(self, st: State, given_only: bool = False) -> None:
+        """Hold each species with a fixed lower boundary at the species list's mixing ratio.
+
+        ``given_only`` (restarts) leaves a species as it is where the list has 0: a run that started from chemical
+        equilibrium takes its boundary values from there, not from the list.
+        """
         fix = self.fixed
+        if given_only:
+            fix = fix & (self.species.lower_flux[self.ix] > 0)
         st.y[0, fix] = self.species.lower_flux[self.ix][fix] * self.atm.MM[0]
 
     # ------------------------------------------------------------------
@@ -306,7 +316,7 @@ class Model:
             if self.droplets is not None and self.nsp - len(self.particle_x) <= xx.shape[1] < self.nsp:     # written without droplets or their water
                 xx = np.concatenate([xx, np.zeros((atm.nlayer, self.nsp - xx.shape[1]))], axis=1)
             st = State(y=xx[:, self.layout.xcols], c=xx[:, self.layout.ccols], f=xx[:, self.layout.fcols])
-            self._set_fixed_bottom(st)                         # the species list wins over the file
+            self._set_fixed_bottom(st, given_only=True)        # the species list wins over the file
         elif imode == 0:
             from .equilibrium import equilibrium_state
             st = equilibrium_state(self)
