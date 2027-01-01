@@ -201,6 +201,6 @@ class Droplets:
     def settling_velocity(self, gravity):
         """Fall speed [cm s-1] for ``gravity`` [m s-2] (Stokes with the Cunningham correction)."""
         viscosity = 1.716e-5 * (self.T / 273.0) ** 1.5 * 384.0 / (self.T + 111.0)
-        knudsen = KBOLTZMANN * self.T / (np.sqrt(2.0) * np.pi * 3.7e-10**2 * self.P) / self.radius
+        knudsen = KBOLTZMANN * self.T / (np.sqrt(2.0) * np.pi * 3.64e-10**2 * self.P) / self.radius
         slip = 1.0 + knudsen * (1.257 + 0.4 * np.exp(-1.1 / knudsen))
         return 2.0 / 9.0 * self.radius**2 * DENSITY * gravity / viscosity * slip * 100.0
