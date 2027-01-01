@@ -67,6 +67,7 @@ class Node:
     note: str = ""              # "reservoir", "cycle", "depth limit", ...
     steps: list = field(default_factory=list)         # list[Step]
     omitted: float = 0.0        # production in branches below ``min_fraction``
+    budget: dict | None = None  # non-reaction terms: transport, condensation, rain-out (+ source, - sink)
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +101,65 @@ class Tracer:
             self.r = w * rates[a] + (1 - w) * rates[b]
             self.unit = "cm-3 s-1"
         self.xx, self.MM = xx, model.atm.MM
+        self._budget_terms(state, J, rates)
+
+    def _budget_terms(self, state, J, rates):
+        """Transport, condensation and rain-out of every solved species at the level (or column) of the rates.
+
+        Each is signed: positive adds the species there, negative removes it.  Condensation is what the model's
+        chemical source holds beyond the reactions and the rain-out, so it includes evaporation and exchange with
+        droplets; for the species exchanging with droplets it is taken from the balance, which assumes a converged
+        state.  At the lowest layer the transport of a species with a fixed mixing ratio includes what the
+        surface supplies or takes up.
+        """
+        model = self.model
+        model.update_transport(state)
+        low, dia, upp, src = (np.asarray(a) for a in model._tr)
+        y = np.asarray(state.y)
+        cols = np.asarray(model.kinetics.lay.xcols)
+        source = np.asarray(model.kinetics.source(y, np.asarray(state.c), np.asarray(state.f), J,
+                                                  model.rain, model.tcond, model.nsat))
+        nu = np.zeros((rates.shape[1], self.nsp + 1))            # net stoichiometry, last slot = padding
+        row = np.arange(rates.shape[1])
+        for s in range(3):
+            np.add.at(nu, (row, self.prod[:, s]), 1)
+            np.add.at(nu, (row, self.react[:, s]), -1)
+        reactions = (rates @ nu)[:, cols]
+
+        lay = model.kinetics.lay
+        water = y[:, lay.water_x] if lay.water_x >= 0 else np.zeros(len(y))
+        rain = -y * np.asarray(model.rain)[:, cols] * water[:, None] * np.asarray(model.kinetics.rain_mask)
+        for p in (lay.droplet_x, lay.dwater_x):
+            if p >= 0:
+                rain[:, p] -= np.asarray(model.kinetics.aerosol)[:, 4] * y[:, p]
+
+        transport = dia * y + src
+        transport[1:] += low[1:] * y[:-1]
+        transport[:-1] += upp[:-1] * y[1:]
+        fixed = np.asarray(model.fixed)
+        transport[0, fixed] = -source[0, fixed]
+
+        condensation = source - reactions - rain
+        # Exchange with droplets is a tiny difference of large numbers that the digits of a saved state cannot
+        # reproduce, so for the species in it, it is what closes the steady-state balance.
+        if lay.droplet_x >= 0:
+            exchanged = [lay.acid_x, lay.droplet_x] + ([lay.water_x, lay.dwater_x] if lay.dwater_x >= 0 else [])
+            condensation[:, exchanged] = -(reactions + transport + rain)[:, exchanged]
+        terms = {"transport": transport, "condensation": condensation, "rain-out": rain}
+        if self.column:
+            dz = np.broadcast_to(np.asarray(model.atm.thickl, float), (len(y),))[:, None]
+            terms = {k: (v * dz).sum(axis=0) for k, v in terms.items()}
+        else:
+            a, b, w = locate(model.atm.pl, self.p0)
+            terms = {k: w * v[a] + (1 - w) * v[b] for k, v in terms.items()}
+        # rounding left over from subtracting the reactions is not condensation
+        scale = np.abs(self.r) @ np.abs(nu[:, cols])
+        terms["condensation"] = np.where(np.abs(terms["condensation"]) > 1e-9 * scale, terms["condensation"], 0.0)
+        self._terms = {int(c) + 1: {k: float(v[j]) for k, v in terms.items()} for j, c in enumerate(cols)}
+
+    def budget(self, std: int) -> dict | None:
+        """``{"transport", "condensation", "rain-out"}`` of species ``std``; None if it is not a solved species."""
+        return self._terms.get(std)
 
     # ---- helpers ---------------------------------------------------------
     def name(self, std: int) -> str:
@@ -195,7 +255,7 @@ def trace(tracer: Tracer, root_std: int, *, follow=(), depth: int = 6, min_fract
     def build(std: int, flux_in: float, level: int, path: tuple, note: str = "") -> Node:
         prods, loss = tracer.production(std)
         total = sum(p[1] for p in prods)
-        node = Node(tracer.name(std), total, loss, note)
+        node = Node(tracer.name(std), total, loss, note, budget=tracer.budget(std))
         if note or total <= 0:
             return node
         for idx, rate, precursors, eq in prods:
@@ -229,10 +289,18 @@ def _fmt(x: float) -> str:
     return f"{x:.2e}"
 
 
+def _balance(n: Node) -> str:
+    """Production and loss by reactions, then the signed transport, condensation and rain-out."""
+    text = f"production {_fmt(n.production)}, loss {_fmt(n.loss)}"
+    for name, value in (n.budget or {}).items():
+        text += f", {name} {f'{value:+.2e}' if value else '0'}"
+    return text
+
+
 def render(node: Node, unit: str, root_flux: float | None = None) -> str:
     """Text tree.  Each reaction line shows: branching ratio, rate, the flux it passes on to the root, the label."""
     root_flux = node.production if root_flux is None else root_flux
-    lines = [f"{node.species}   production {_fmt(node.production)}, loss {_fmt(node.loss)} {unit}"]
+    lines = [f"{node.species}   {_balance(node)} {unit}"]
 
     def walk(n: Node, prefix: str):
         for k, st in enumerate(n.steps):
@@ -244,7 +312,7 @@ def render(node: Node, unit: str, root_flux: float | None = None) -> str:
                 end = j == len(st.children) - 1
                 tag = f" ({ch.note})" if ch.note else ""
                 head = (f"{ch.species}{tag}" if not ch.steps and not ch.production else
-                        f"{ch.species}   production {_fmt(ch.production)}, loss {_fmt(ch.loss)}")
+                        f"{ch.species}   {_balance(ch)}")
                 lines.append(f"{sub}{'└─' if end else '├─'} ◆ {head}")
                 if ch.steps or ch.omitted:
                     walk(ch, sub + ("   " if end else "│  "))
@@ -273,37 +341,6 @@ def paths(node: Node):
 
     walk(node, node.species)
     return sorted(out, key=lambda t: -t[0])
-
-
-def leaves(node: Node):
-    """``(flux, species, kind)`` for every end of the tree; kind is reservoir, cycle, depth limit or below cut-off."""
-    out = []
-
-    def walk(n: Node):
-        for st in n.steps:
-            if not st.children:
-                out.append((st.flux, "(none traced)", "no traced precursor"))
-            for ch in st.children:
-                if ch.steps:
-                    walk(ch)
-                else:
-                    kind = ch.note.split(",")[0].split(":")[0] or "below cut-off"
-                    out.append((st.flux, ch.species, kind))
-
-    walk(node)
-    return out
-
-
-def summary(node: Node, unit: str) -> str:
-    """Where the flux ends up: by the species and kind of the last traced step."""
-    agg: dict = {}
-    for flux, sp_, kind in leaves(node):
-        agg[(sp_, kind)] = agg.get((sp_, kind), 0.0) + flux
-    rows = sorted(agg.items(), key=lambda kv: -kv[1])
-    lines = [f"Where the traced flux ends (fractions of the {node.species} production {_fmt(node.production)} {unit};",
-             "they can add up to more than 100% when several reactants are followed):"]
-    lines += [f"  {100 * f / node.production:6.1f}%  {_fmt(f)}   {sp_}  [{kind}]" for (sp_, kind), f in rows]
-    return "\n".join(lines)
 
 
 def graph(tree: Node):
@@ -593,9 +630,11 @@ def run_pathways(cfg: Config, *, species=None, pressure_pa=None, column=None, fo
     head = (f"Formation pathways of {tree.species} at {where}; rates in {tracer.unit}\n"
             f"follow element(s): {', '.join(follow) or 'all reactants'}; branches below {100 * min_fraction:g}% of the production "
             f"are not traced\n"
+            "production and loss are by reactions; transport, condensation and rain-out are + where they add the species and "
+            "- where they remove it\n"
             "each line: branching ratio, rate, [reaction]; ◆ = precursor traced next; the flux a branch passes to "
             f"{tree.species} is its rate times the branching ratios above it\n\n")
-    text = head + render(tree, tracer.unit) + "\n\n" + summary(tree, tracer.unit)
+    text = head + render(tree, tracer.unit)
 
     out = cfg.out_dir / "pathways"
     out.mkdir(parents=True, exist_ok=True)
