@@ -105,7 +105,9 @@ rate coefficient k. A quick adjoint estimate shortlists reactions (`candidates`)
 multiplied by a factor (default 0.1) and ranked by the result. That includes all feedbacks but takes one model run
 per reaction, so raise `jobs` to run several at once. Each re-run is saved to `sensitivity/reruns.jsonl` as it
 finishes and the progress is printed, so after an interruption the same command continues where it stopped. Delete
-that file to run everything again, for example after updating ExoChem.
+that file to run everything again, for example after updating ExoChem. Unfinished reactions are listed in
+`sensitivity/pending.txt`. The re-runs are stopped after `max_hours` (default 3, 0 = never), or earlier if the last
+one or two take more than half as long again as all the others; those reactions are reported as unfinished.
 
 **Pathways** starts at a species and follows its largest source reactions back through their reactants, giving each
 reaction's share and absolute rate, at one pressure or integrated over the column.

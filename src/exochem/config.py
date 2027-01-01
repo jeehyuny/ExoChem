@@ -233,6 +233,7 @@ class Sensitivity:
     factor: float = 0.1            # perturbation factor for the verification runs (0.1 = rate 10 times lower)
     candidates: int = 30           # reactions shortlisted by the adjoint and re-run
     jobs: int = 1                  # verification runs executed in parallel
+    max_hours: float = 3.0         # stop unfinished re-runs after this time (0 = never stop them automatically)
 
 
 @dataclass
@@ -526,6 +527,7 @@ DOC = {
     "sensitivity.factor": "Each shortlisted reaction is re-run to steady state with its rate coefficient multiplied by this, and ranked by S = ln(X_new/X_base)/ln(factor): 0.1 divides the rate coefficient by 10.",
     "sensitivity.candidates": "Number of reactions that are re-run (shortlisted by a quick adjoint estimate); the top reactions are then picked from these.\nA large perturbation can matter for a reaction the local ranking puts lower, so use more candidates than `top`. One steady-state run each.",
     "sensitivity.jobs": "Number of re-runs executed in parallel (separate processes).",
+    "sensitivity.max_hours": "Re-runs still going after this many hours are stopped (the last one or two also when they take much longer than the rest)\nand listed as unfinished in sensitivity/pending.txt. 0: never stop them automatically.",
     "evolution.every": "Record every N iterations (0 = off). The first iteration is always recorded; results go to <out_dir>/Evolution.dat.",
     # plots
     "spectrum.kinds": "Spectra to calculate with PLATON: transit (transmission spectrum), eclipse (emission, secondary-eclipse depth), or both.\nRun with: exochem spectrum config.yaml (after the model has finished). Results: Spectrum_<kind>.dat and plots/spectrum.png in out_dir.",
@@ -573,7 +575,7 @@ _ALWAYS = {
     ("pathways", "species"), ("pathways", "pressure_pa"), ("pathways", "column"), ("pathways", "follow"),
     ("pathways", "depth"), ("pathways", "top_edges"), ("pathways", "min_share"),
     ("sensitivity", "run_after"), ("sensitivity", "species"), ("sensitivity", "pressure_pa"), ("sensitivity", "top"),
-    ("sensitivity", "factor"), ("sensitivity", "candidates"), ("sensitivity", "jobs"),
+    ("sensitivity", "factor"), ("sensitivity", "candidates"), ("sensitivity", "jobs"), ("sensitivity", "max_hours"),
 }
 
 

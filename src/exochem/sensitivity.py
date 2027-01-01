@@ -24,7 +24,8 @@ from __future__ import annotations
 import copy
 import json
 import multiprocessing as mp
-from concurrent.futures import ProcessPoolExecutor, as_completed
+import time
+from concurrent.futures import FIRST_COMPLETED, BrokenExecutor, ProcessPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -167,11 +168,16 @@ def _perturbed_run(args):
     return label, float(np.log(x / x_base) / np.log(factor)), res.converged
 
 
-def _rerun_all(jobs_args, jobs: int, path: Path, log=print) -> list[tuple]:
+def _rerun_all(jobs_args, jobs: int, path: Path, log=print, max_hours: float = 0.0, about=None) -> list[tuple]:
     """Run the perturbed cases, saving each one to ``path`` as soon as it finishes.
 
     A later call reuses the saved results of the same case (reaction, species, pressure, factor, baseline value and
     solver limits), so an interrupted analysis continues where it stopped.  Delete the file to run everything again.
+
+    While cases are unfinished they are listed in ``pending.txt`` next to ``path`` (``about`` maps a reaction label to
+    the text shown there), so it is known which ones were slow even if the program is killed.  With ``max_hours > 0``
+    the cases run in worker processes, which are stopped after that time, or earlier if the last one or two take more
+    than half as long again as all the others did.
     """
     def key(args):
         cfg, label, factor, std, p0, x_base = args
@@ -193,6 +199,18 @@ def _rerun_all(jobs_args, jobs: int, path: Path, log=print) -> list[tuple]:
     if results:
         log(f"[sensitivity] {len(results)}/{total} re-runs read from {path.name}")
 
+    pending_file = path.with_name("pending.txt")
+    pending = [a[1] for a in todo]
+
+    def note_pending(reason="running or waiting"):
+        if not pending:
+            pending_file.unlink(missing_ok=True)
+            return
+        head = (f"# {len(pending)} of {total} re-runs not finished ({reason}); "
+                f"last updated {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+        pending_file.write_text(head + "".join(f"{label:<14} {(about or {}).get(label, '')}\n" for label in pending))
+
+    note_pending()
     with open(path, "a") as f:
         f.write("\n")                               # keeps a new entry apart from a cut-off line
 
@@ -201,17 +219,60 @@ def _rerun_all(jobs_args, jobs: int, path: Path, log=print) -> list[tuple]:
             f.flush()
             results.append(result)
             label, _, converged = result
+            pending.remove(label)
+            note_pending()
             log(f"[sensitivity] {len(results)}/{total} done: {label}" + ("" if converged else "  (not converged)"))
 
-        if jobs > 1 and todo:
-            with ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn")) as ex:
-                futures = {ex.submit(_perturbed_run, a): a for a in todo}
-                for future in as_completed(futures):
-                    keep(futures[future], future.result())
+        if todo and (jobs > 1 or max_hours > 0):
+            _run_in_workers(todo, jobs, max_hours, keep, note_pending, pending, log)
         else:
             for a in todo:
                 keep(a, _perturbed_run(a))
     return results
+
+
+def _run_in_workers(todo, jobs, max_hours, keep, note_pending, pending, log) -> None:
+    """Run ``todo`` in ``jobs`` processes, stopping what is left when it takes too long."""
+    ex = ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn"))
+    start, rest, finished = time.monotonic(), None, 0
+    futures = {ex.submit(_perturbed_run, a): a for a in todo}
+    left = set(futures)
+    stop = None
+    try:
+        while left:
+            timeout, why = None, None
+            if max_hours > 0:
+                now = time.monotonic() - start
+                end, why = 3600.0 * max_hours, f"time limit of {max_hours:g} h"
+                # stragglers: only after enough others have finished to say how long a case takes
+                if len(left) <= 2 and finished >= 5 * len(left):
+                    rest = now if rest is None else rest
+                    if 1.5 * rest < end:
+                        end, why = 1.5 * rest, "much slower than all the others"
+                timeout = max(end - now, 0.0)
+            done, left = wait(left, timeout=timeout, return_when=FIRST_COMPLETED)
+            if not done:
+                stop = why
+                break
+            for future in done:
+                error = future.exception()
+                if isinstance(error, BrokenExecutor):
+                    raise error
+                if error is not None:
+                    log(f"[sensitivity] WARNING: the run perturbing {futures[future][1]} failed: {error}")
+                    continue
+                keep(futures[future], future.result())
+                finished += 1
+    finally:
+        workers = list((ex._processes or {}).values())
+        ex.shutdown(wait=not left, cancel_futures=True)
+        if left:                                      # stopped, failed or interrupted: do not leave workers behind
+            for worker in workers:
+                worker.terminate()
+        if pending:
+            note_pending(f"stopped: {stop}" if stop else "failed or interrupted")
+    if stop:
+        log(f"[sensitivity] WARNING: stopped ({stop}) with no result for: {', '.join(pending)}")
 
 
 def has_converged_result(cfg: Config) -> bool:
@@ -285,8 +346,10 @@ def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None,
             jobs_args = [(c2, r.label, sc.factor, std, p0, x_base) for r in rxns[:candidates]]
             log(f"[sensitivity] re-running the {len(jobs_args)} most sensitive reactions (adjoint) with k x {sc.factor:g} "
                 f"({jobs} job{'s' if jobs > 1 else ''})")
-            results = _rerun_all(jobs_args, jobs, out / "reruns.jsonl", log)
             byl = {r.label: r for r in rxns}
+            about = {r.label: f"S(adjoint) {r.s_adjoint:9.3f}  {r.equation}" for r in rxns[:candidates]}
+            results = _rerun_all(jobs_args, jobs, out / "reruns.jsonl", log, sc.max_hours, about)
+            unfinished = [r for r in rxns[:candidates] if r.label not in {label for label, _, _ in results}]
             for label, s, converged in results:
                 byl[label].s_perturbed = s if converged else float("nan")
                 if not converged:
@@ -301,6 +364,10 @@ def run_sensitivity(cfg: Config, *, species=None, pressure_pa=None, top=None,
             f"(ranked by the re-run S):")
         log(_format(rxns[:top]))
         log(f"[sensitivity] results written to {out}")
+        if top > 0 and unfinished:
+            log(f"[sensitivity] WARNING: {len(unfinished)} shortlisted reaction(s) have no re-run result, so the "
+                f"ranking may be incomplete (run the same command again to finish them):")
+            log("\n".join(f"      {r.label:<8} S(adjoint) {r.s_adjoint:9.4f}  {r.equation}" for r in unfinished))
         results_by_species[name] = rxns
     return results_by_species[names[0]] if len(names) == 1 else results_by_species
 
