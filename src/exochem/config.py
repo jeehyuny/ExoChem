@@ -207,7 +207,7 @@ class Spectrum:
     observation: str = ""                  # CSV of a measured transit spectrum to compare with (transit only)
     observation_columns: dict = field(default_factory=dict)   # what -> column name, if the names are not recognised
     observation_units: str = ""            # fraction, percent or ppm, if the file does not say
-    fit_offset: bool = True                # shift the model so that its mean equals the data's (each instrument separately)
+    fit_offset: bool = True                # shift the model by the error-weighted mean of data - model (each instrument separately)
     fit_haze: bool = False                 # fit scattering_factor and scattering_slope to the observation
     remove: tuple = ()                     # molecules to switch off, one at a time, to show their contribution
 
@@ -542,7 +542,7 @@ DOC = {
     "spectrum.observation": "File with a measured transmission spectrum to compare with. The model is computed in exactly its wavelength bins. Common column names are recognised (see docs/spectrum.md). Results: Spectrum_compare.dat and plots/spectrum_compare.png.",
     "spectrum.observation_columns": "Only for column names that are not recognised: what each column is, e.g. {wavelength: lam, bin_low: lmin, bin_high: lmax, depth: tdepth, error: sig}. Entries: wavelength, half_width, full_width, bin_low, bin_high, depth, rp_rs, error, error_low, error_high, instrument.",
     "spectrum.observation_units": "Unit of the depth and its errors: fraction, percent or ppm. Only needed if the file does not state it, e.g. as depth_ppm or depth (%).",
-    "spectrum.fit_offset": "true: add one constant to the model, for each instrument in the data, so that its mean over that instrument's points equals the mean of the data (the reference radius is uncertain, and instruments differ in their zero point). The offsets are reported. false: compare as calculated.",
+    "spectrum.fit_offset": "true: add one constant to the model, for each instrument in the data, by the error-weighted mean of data - model over that instrument's points (the reference radius is uncertain, and instruments differ in their zero point). The offsets are reported. false: compare as calculated.",
     "spectrum.fit_haze": "true: fit scattering_factor and scattering_slope to the observation (their values above are then ignored). Takes many PLATON runs. The fitted values are written in Spectrum_compare.dat. Whenever there is a haze (fitted, or set above), a clear-atmosphere version is written too (Spectrum_compare_clear.dat, plots/spectrum_compare_clear.png).",
     "spectrum.remove": "Molecules to switch off one at a time, e.g. [CO2, CH4, H2O], to show how much each contributes to the spectrum (drawn as extra curves).",
     "spectrum.resolution": "Resolving power (wavelength / bin width) of the spectrum files and figure; PLATON's own grid is much finer.",

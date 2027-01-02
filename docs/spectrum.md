@@ -56,6 +56,10 @@ has no other header row, the last comment line before the data is used). Each ro
 | Error | `error`, `err` or `depth_err`; or `yerrLow` and `yerrUpp` (the two are averaged) |
 | Instrument (optional) | `instrument` or `dataset` |
 
+**No bin widths.** A file with only the wavelength of each point also works: each half width is then half the smaller
+gap to the neighboring points (of the same instrument). The line printed by the run says so. Give the widths if you
+have them.
+
 **Units.** Wavelengths are in µm, or in nm if the name says so (`wave (nm)`). The unit of a depth is taken from the name
 (`depth_ppm`, `depth (%)`) or from `observation_units`. It is never guessed: a depth of 0.29 could be a percentage or a
 fraction. The two layouts `wavelength, wavelength_error, rp^2, rp^2_error` (fractions) and
@@ -87,7 +91,7 @@ Check that line first. The model is calculated in exactly the wavelength bins of
 | `kinds` | `transit`, `eclipse` or both | `[transit]` |
 | `observation` | Measured transmission spectrum to compare with | none |
 | `observation_columns`, `observation_units` | Describe a file whose columns or unit are not recognised (section 4) | none |
-| `fit_offset` | For each instrument, shift the model so that its mean equals the mean of the data | `true` |
+| `fit_offset` | For each instrument, shift the model by the mean of (data - model), weighted by 1/error², which gives the smallest chi-square | `true` |
 | `fit_haze` | Fit the strength and slope of the haze to the data | `false` |
 | `scattering_factor`, `scattering_slope` | Haze if it is not fitted: factor × Rayleigh, cross section ∝ wavelength^-slope | `1`, `4` |
 | `remove` | Molecules to switch off one at a time, to see what each contributes | none |

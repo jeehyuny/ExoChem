@@ -125,15 +125,16 @@ def bin_spectrum(wl_um, depth, resolution: float):
 def compare_with_observation(obs, err, model, fit_offset: bool, instrument=None, n_fitted: int = 0):
     """Offsets and reduced chi-square of ``model`` against the data.
 
-    Every instrument gets its own offset (mean of its data minus mean of the model there), applied only if
-    ``fit_offset``.  The degrees of freedom are reduced by the number of offsets and by ``n_fitted`` other fitted
+    Every instrument gets its own offset, the mean of (data - model) there weighted by 1/error^2 (the shift that
+    gives the smallest chi-square), applied only if ``fit_offset``.  The degrees of freedom are reduced by the number of offsets and by ``n_fitted`` other fitted
     parameters.  Returns ``(offset of every point, shifted model, chi2, reduced chi2)``.
     """
     group = np.zeros(len(obs), int) if instrument is None else np.unique(np.asarray(instrument), return_inverse=True)[1]
     offset = np.zeros(len(obs))
     if fit_offset:
         for g in np.unique(group):
-            offset[group == g] = np.mean(obs[group == g] - model[group == g])
+            use = group == g
+            offset[use] = np.average(obs[use] - model[use], weights=err[use] ** -2)
     shifted = model + offset
     chi2 = float(np.sum(((obs - shifted) / err) ** 2))
     dof = max(1, len(obs) - (len(np.unique(group)) if fit_offset else 0) - n_fitted)

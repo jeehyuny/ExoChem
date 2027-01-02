@@ -119,6 +119,19 @@ def _find_columns(path, header, mapping) -> dict:
     return found
 
 
+def _half_widths(wl: np.ndarray, instrument: np.ndarray) -> np.ndarray:
+    """Bin half widths for a file that gives none: half the smaller gap to the neighboring points of the same
+    instrument (NaN for a point without a neighbor, which is then dropped)."""
+    hw = np.full(len(wl), np.nan)
+    for name in np.unique(instrument):
+        rows = np.nonzero((instrument == name) & np.isfinite(wl))[0]
+        centers, where = np.unique(wl[rows], return_inverse=True)
+        if len(centers) > 1:
+            gap = np.diff(centers)
+            hw[rows] = 0.5 * np.minimum(np.r_[gap[0], gap], np.r_[gap, gap[-1]])[where]
+    return hw
+
+
 def read_observation(path, columns: dict | None = None, units: str = "") -> Observation:
     """A measured transmission spectrum, converted to um and depth as a fraction.
 
@@ -145,6 +158,7 @@ def read_observation(path, columns: dict | None = None, units: str = "") -> Obse
         return 1e-3 if unit == "nm" else 1.0
 
     # wavelength bins
+    filled = False
     if "bin_low" in col and "bin_high" in col:
         lo, hi = numbers("bin_low") * scale_to_um("bin_low"), numbers("bin_high") * scale_to_um("bin_high")
         wl = numbers("wavelength") * scale_to_um("wavelength") if "wavelength" in col else 0.5 * (lo + hi)
@@ -153,6 +167,11 @@ def read_observation(path, columns: dict | None = None, units: str = "") -> Obse
         what = "half_width" if "half_width" in col else "full_width"
         wl = numbers("wavelength") * scale_to_um("wavelength")
         hw = numbers(what) * scale_to_um(what) * (1.0 if what == "half_width" else 0.5)
+    elif "wavelength" in col and not any(w in col for w in WIDTHS):
+        wl = numbers("wavelength") * scale_to_um("wavelength")
+        inst = [r[col["instrument"]] for r in rows] if "instrument" in col else [""] * len(rows)
+        hw = _half_widths(wl, np.array(inst))
+        filled = True
     else:
         raise SystemExit(f"{path}: no wavelength bins: need wavelength with half_width or full_width, or bin_low "
                          f"with bin_high.{help_}")
@@ -209,5 +228,6 @@ def read_observation(path, columns: dict | None = None, units: str = "") -> Obse
     summary = (f"{len(wl)} points" + (f" ({len(rows) - len(wl)} rows dropped)" if len(wl) < len(rows) else "")
                + f", {wl.min():.3g}-{wl.max():.3g} um, depth {depth.min() * 1e6:.0f}-{depth.max() * 1e6:.0f} ppm, "
                f"median error {np.median(err) * 1e6:.0f} ppm; read "
-               + ", ".join(f"{k}={header[i]}" for k, i in col.items()) + f"; unit: {used}")
+               + ", ".join(f"{k}={header[i]}" for k, i in col.items()) + f"; unit: {used}"
+               + ("; no bin widths in the file: taken from the spacing of the points" if filled else ""))
     return Observation(wl, hw, depth, err, inst, summary)

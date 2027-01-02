@@ -24,8 +24,8 @@ def fit_haze(model, data, err, fit_offset: bool, group=None):
     """Scattering factor and slope that best fit the data.  ``model(factor, slope)`` gives the depths in the data bins.
 
     The cross section is factor x Rayleigh x (wavelength / reference)^-slope, so the reference wavelength is degenerate
-    with the factor and stays fixed.  With ``fit_offset`` the model is shifted as in the final comparison: equal means, for each
-    instrument (``group``) separately.
+    with the factor and stays fixed.  With ``fit_offset`` the model is shifted as in the final comparison: error-weighted mean residual
+    zero, for each instrument (``group``) separately.
     """
     from scipy.optimize import least_squares
 
@@ -35,7 +35,7 @@ def fit_haze(model, data, err, fit_offset: bool, group=None):
         r = data - model(10.0 ** q[0], q[1])
         if fit_offset:
             for g in np.unique(group):
-                r[group == g] -= r[group == g].mean()
+                r[group == g] -= np.average(r[group == g], weights=err[group == g] ** -2)
         return r / err
 
     # several starting points, so that a local minimum is less likely to be returned

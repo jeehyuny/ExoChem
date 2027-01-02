@@ -41,6 +41,13 @@ def test_read_observation_and_offset(tmp_path):
     assert np.all(off0 == 0.0) and np.isclose(chi20, 2 * (0.0002 / 0.0001) ** 2) and np.isclose(red0, chi20 / 2)
 
 
+def test_offset_weights_the_points_by_their_errors():
+    obs, model = np.array([0.0062, 0.0070]), np.array([0.0060, 0.0060])      # differences 2e-4 and 1e-3
+    err = np.array([1e-4, 3e-4])                                             # weights 9 : 1
+    off, _, _, _ = compare_with_observation(obs, err, model, True)
+    assert np.allclose(off, (9 * 2e-4 + 1e-3) / 10)
+
+
 def test_every_instrument_gets_its_own_offset():
     obs = np.array([0.0062, 0.0064, 0.0070, 0.0072])
     model = np.array([0.0060, 0.0062, 0.0060, 0.0062])
@@ -53,7 +60,14 @@ def test_read_observation_needs_the_columns(tmp_path):
     with pytest.raises(SystemExit, match="depth or rp_rs"):
         read_observation(_write(tmp_path, "wavelength,wavelength_error,flux\n3.0,0.01,0.006\n"))
     with pytest.raises(SystemExit, match="wavelength bins"):
-        read_observation(_write(tmp_path, "wavelength,depth_ppm,depth_err_ppm\n3.0,6000,50\n"))
+        read_observation(_write(tmp_path, "wavelength,wavemin,depth_ppm,depth_err_ppm\n3.0,2.9,6000,50\n"))
+
+
+def test_missing_bin_widths_come_from_the_spacing_of_the_points(tmp_path):
+    text = "wavelength,rp^2,rp^2_error\n" + "".join(f"{w},0.0064,0.0001\n" for w in (1.0, 1.1, 1.4, 1.5))
+    o = read_observation(_write(tmp_path, text))
+    assert np.allclose(o.half_width, [0.05, 0.05, 0.05, 0.05])      # half the smaller gap to a neighbor
+    assert "no bin widths" in o.summary
 
 
 def test_platon_names_follow_the_structure_not_the_label():
