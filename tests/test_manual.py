@@ -17,7 +17,7 @@ def mech():
 
 
 def test_contents(mech):
-    assert len(mech.reactions) == 323                    # numeric rows, in-house reactions and the other original reactions
+    assert len(mech.reactions) == 325                    # numeric rows, in-house reactions, the other original and two S exchanges
     new = {"DMS", "CH3SCH2", "CS2", "H2CS", "HCS"}
     assert new | {"S3", "S4", "S8"} <= set(mech.species)
     assert "NS" not in mech.species                             # removed: too uncertain
@@ -28,18 +28,22 @@ def test_contents(mech):
     assert not continuity_report({n: mech.species[n].thermo for n in have}, tol=1e-3)
 
 
-def test_sulfur_ring_formation_rates_match_the_original_formulas(mech):
-    """M 52-55 of the original tables: k = 1.1e-30 (T/300)^-2 M (S + S2, S + S3) and 4e-31 exp(900/T) M (S2 + S2, S4 + S4)."""
-    import numpy as np
-    T = np.array([300.0, 800.0, 1500.0, 2100.0])
+def test_sulfur_rates_match_photochem(mech):
+    """S_n recombinations are Lindemann falloff and the two S exchanges bimolecular, as in Photochem 0.6.7."""
+    T = np.array([300.0, 500.0, 735.0, 1500.0])
     P = np.array([1e3, 1e5, 1e6, 1e7])
-    M = P / (1.380649e-23 * T) * 1e-6
-    first = next(i for i, r in enumerate(mech.reactions) if r.equation == "S + S2 + M <=> S3 + M")
-    last = mech.reactions[first:first + 4]
-    ref = [1.1e-30 * (T / 300) ** -2 * M] * 2 + [4.0e-31 * np.exp(900 / T) * M] * 2
-    for rx, want in zip(last, ref):
-        got = np.asarray(rx.forward(T, P, rx.default_efficiency * M), float)
-        np.testing.assert_allclose(got, want, rtol=2e-5)
+    M = P / (KB * T) * 1e-6
+
+    def rate(equation):
+        rx = next(r for r in mech.reactions if r.equation == equation)
+        return np.asarray(rx.forward(T, P, M), float)
+
+    for equation, k0, kinf in (("S + S2 (+M) <=> S3 (+M)", 9.9e-26, 5e-11), ("S + S3 (+M) <=> S4 (+M)", 9e-26, 5e-11),
+                               ("S2 + S2 (+M) <=> S4 (+M)", 9e-26, 3e-11), ("S4 + S4 (+M) <=> S8 (+M)", 9e-26, 1e-11)):
+        low = k0 * T**-2.0 * M
+        np.testing.assert_allclose(rate(equation), low / (1.0 + low / kinf), rtol=2e-5)
+    np.testing.assert_allclose(rate("S + S3 <=> S2 + S2"), np.full(4, 4e-11), rtol=2e-5)
+    np.testing.assert_allclose(rate("S + S4 <=> S2 + S3"), 4e-11 * np.exp(-500.0 / T), rtol=2e-5)
 
 
 def test_every_species_has_an_adjacency_list(mech):

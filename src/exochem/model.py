@@ -135,14 +135,14 @@ class Model:
             from .collision_check import transport_for
             transport, _ = transport_for(cfg, asm)
             if transport:
-                collision = (transport, float(atm.tl.min()), float(atm.tl.max()))
+                collision = transport
             else:
                 warnings.warn("the collision-limit treatment is on but there is no transport data "
                               "(set paths.rmg_transport / manual_transport); rates are used as given")
         self.network = build_network_assembled(asm, atm.tl, atm.pl, atm.MM, nsp,
                                                threebody=cfg.chemistry.threebody, collision=collision)
         if collision is not None:
-            n = sum(1 for c in self.network.collision_log if c.case != 3)
+            n = len(self.network.collision_log)
             warnings.warn(f"collision limit: {n} reaction directions were brought under the collision rate "
                           "(exochem check-collisions lists them)")
         self.photo_scale = np.ones(self.network.n_photo)

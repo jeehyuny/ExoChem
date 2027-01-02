@@ -112,7 +112,7 @@ def build_network_assembled(asm, tl: np.ndarray, pl: np.ndarray, MM: np.ndarray,
     concentration until :meth:`Network.update_third_bodies` applies the collision efficiencies.  Reverse rates follow from detailed balance with
     the thermo of the species (``Kc = exp(-dG/RT) (P0/kT)^dn``); reactions that involve one of the
     :data:`IRREVERSIBLE_NAMES` species, or are written ``=>``, have none.  ``threebody`` scales every reaction that needs a third body.
-    ``collision`` = ``(transport, tmin, tmax)`` switches on the collision-limit treatment of
+    ``collision`` = the transport data switches on the collision-limit treatment of
     :func:`~exochem.chemistry.collision.correct_reaction`; the corrections are kept in ``Network.collision_log``.
     """
     from .mechanism import K_BOLTZMANN, P_STANDARD
@@ -139,7 +139,7 @@ def build_network_assembled(asm, tl: np.ndarray, pl: np.ndarray, MM: np.ndarray,
             kr = np.nan_to_num(kr, nan=0.0, posinf=0.0)
         if collision is not None:
             from .collision import correct_reaction
-            k, kr, logs = correct_reaction(asm, t, k, kr, tl, pl, threebody, *collision, m_ratio=ratio)
+            k, kr, logs = correct_reaction(asm, t, k, kr, tl, pl, collision, threebody, m_ratio=ratio)
         return k, kr, logs
 
     kind, std, react, prod, kf_l, kr_l, log, third_bodies = [], [], [], [], [], [], [], []

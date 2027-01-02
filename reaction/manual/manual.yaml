@@ -641,10 +641,10 @@ gas-reactions:
   note: 'Klippenstein et al. (2009), 200-400 K'
 - equation: 'NH2 + CH3 (+M) <=> CH3NH2 (+M)'
   type: falloff
-  low-P-rate-constant: {A: 2.24850311866e+18, b: -3.85, Ea: 0}
-  high-P-rate-constant: {A: 861166128.68, b: 0.42, Ea: 0}
+  low-P-rate-constant: {A: 2.190317e+18, b: -3.85, Ea: 0}
+  high-P-rate-constant: {A: 7.153580e+06, b: 0.42, Ea: 0}
   Troe: {A: 0.6, T3: 1e-30, T1: 1e+30, c: 0, n: 1, d: 0}
-  note: 'Moses et al. (2012), 200-400 K'
+  note: 'NIST: k0 = 1.8e-27 (T/298)^-3.85 cm6/s, k_inf = 1.30e-10 (T/298)^0.42 cm3/s, 200-400 K'
 - equation: 'CH4O <=> CH2O + H2'
   rate-constant: {A: 20313839593.3, b: 1.22, Ea: 362003.387932}
   note: 'NIST, 300-2500 K'
@@ -669,22 +669,32 @@ gas-reactions:
 - equation: 'SO23 => SO2'
   rate-constant: {A: 1130, b: 0, Ea: 0}
   note: 'Turco et al. (1982); unimolecular term'
-- equation: 'S + S2 + M <=> S3 + M'
-  type: three-body
-  rate-constant: {A: 35903517539.9, b: -2, Ea: 0}
-  note: 'Moses et al. (2002)'
-- equation: 'S + S3 + M <=> S4 + M'
-  type: three-body
-  rate-constant: {A: 35903517539.9, b: -2, Ea: 0}
-  note: 'Moses et al. (2002)'
-- equation: 'S2 + S2 + M <=> S4 + M'
-  type: three-body
-  rate-constant: {A: 145064.717333, b: 0, Ea: -7483.01635634}
-  note: 'Moses et al. (2002)'
-- equation: 'S4 + S4 + M <=> S8 + M'
-  type: three-body
-  rate-constant: {A: 145064.717333, b: 0, Ea: -7483.01635634}
-  note: 'Moses et al. (2002)'
+- equation: 'S + S2 (+M) <=> S3 (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 3.590352e+10, b: -2, Ea: 0}
+  high-P-rate-constant: {A: 3.011070e+07, b: 0, Ea: 0}
+  note: 'Photochem 0.6.7 (Wogan et al. 2025)'
+- equation: 'S + S3 (+M) <=> S4 (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 3.263956e+10, b: -2, Ea: 0}
+  high-P-rate-constant: {A: 3.011070e+07, b: 0, Ea: 0}
+  note: 'Photochem 0.6.7 (Wogan et al. 2025)'
+- equation: 'S2 + S2 (+M) <=> S4 (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 3.263956e+10, b: -2, Ea: 0}
+  high-P-rate-constant: {A: 1.806642e+07, b: 0, Ea: 0}
+  note: 'Photochem 0.6.7 (Wogan et al. 2025)'
+- equation: 'S4 + S4 (+M) <=> S8 (+M)'
+  type: falloff
+  low-P-rate-constant: {A: 3.263956e+10, b: -2, Ea: 0}
+  high-P-rate-constant: {A: 6.022141e+06, b: 0, Ea: 0}
+  note: 'Photochem 0.6.7 (Wogan et al. 2025)'
+- equation: 'S + S3 <=> S2 + S2'
+  rate-constant: {A: 2.408856e+07, b: 0, Ea: 0}
+  note: 'Photochem 0.6.7 (Wogan et al. 2025)'
+- equation: 'S + S4 <=> S2 + S3'
+  rate-constant: {A: 2.408856e+07, b: 0, Ea: 4157.2313}
+  note: 'Photochem 0.6.7 (Wogan et al. 2025), tag Mo95a'
 - equation: 'C + O2 <=> CO + O'
   rate-constant: {A: 169662537.349, b: -0.3, Ea: -0}
   note: 'NIST, 15-295 K'

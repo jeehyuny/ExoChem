@@ -41,25 +41,34 @@ def run_collision_check(cfg: Config, transport=None, tmin=None, tmax=None, pmin=
     model = Model(cfg)
     asm = model.assembly
     tl, pl = model.atm.tl, model.atm.pl
+    if all(v is None for v in (tmin, tmax, pmin, pmax)):       # the layers of the atmosphere
+        points = [(float(T), float(P)) for T, P in zip(tl, pl)]
+    else:                                                      # a T-P range given by hand: its corners
+        points = None
     tmin, tmax = tmin if tmin is not None else float(tl.min()), tmax if tmax is not None else float(tl.max())
     pmin, pmax = pmin if pmin is not None else float(pl.min()), pmax if pmax is not None else float(pl.max())
+    if points is None:
+        points = sorted({(T, P) for T in (tmin, tmax) for P in (pmin, pmax)})
 
     tdata, tsrc = transport_for(cfg, asm, transport)
     if not tdata:
         raise SystemExit("no transport data: set paths.rmg_transport / paths.manual_transport (Chemkin tran.dat) in the "
                          "configuration, or create an estimate with `exochem export-species` and tools/make_transport.py")
-    viol, s = check_collision_limits(asm, tdata, tmin, tmax, pmin, pmax)
+    viol, s = check_collision_limits(asm, tdata, points)
 
     out = Path(output) if output else cfg.path(cfg.paths.out_dir) / "CollisionLimit.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
-    viol.sort(key=lambda v: -v.ratio)
+    worst = {}                                                 # the worst point of each reaction direction
+    for v in sorted(viol, key=lambda v: -v.ratio):
+        worst.setdefault((v.label, v.direction), v)
+    viol = list(worst.values())
     with open(out, "w") as f:
         f.write(f"# collision-limit test at T = {tmin:.0f}-{tmax:.0f} K, P = {pmin:.3g}-{pmax:.3g} Pa\n")
         f.write("# label\tdirection\tk/k_collision\tT[K]\tP[Pa]\treaction\n")
         for v in viol:
             f.write(f"{v.label}\t{v.direction}\t{v.ratio:.3g}\t{v.t:.0f}\t{v.p:.3g}\t{v.equation}\n")
     if viol:
-        plot_violations(viol, asm, tdata, tmin, tmax, out.with_suffix(".png"), dpi=cfg.plots.dpi)
+        plot_violations(viol, asm, tdata, points, out.with_suffix(".png"), dpi=cfg.plots.dpi)
     log = model.network.collision_log
     if log:
         write_corrections(log, out.with_name("CollisionCorrections.txt"))
@@ -71,10 +80,8 @@ def run_collision_check(cfg: Config, transport=None, tmin=None, tmax=None, pmin=
         for v in viol[:10]:
             print(f"  {v.label:12s} {v.direction:7s} x{v.ratio:<9.3g} {v.t:.0f} K {v.p:.2g} Pa  {v.equation}")
         if log:
-            from .chemistry.collision import CASE_NAME
-            n_by_case = {c: sum(1 for x in log if x.case == c) for c in CASE_NAME}
-            print("collision-limit treatment is ON: " + ", ".join(f"{n} {CASE_NAME[c]}" for c, n in n_by_case.items())
-                  + " reaction directions (see CollisionCorrections.txt)")
+            print(f"collision-limit treatment is ON: {len(log)} reaction directions changed "
+                  "(see CollisionCorrections.txt)")
         n_by = {k: sum(v == k for v in tsrc.values()) for k in sorted(set(tsrc.values()))}
         print("transport data from: " + ", ".join(f"{n} {k}" for k, n in n_by.items()))
         if s["no_transport"]:
@@ -83,7 +90,7 @@ def run_collision_check(cfg: Config, transport=None, tmin=None, tmax=None, pmin=
     return viol, s
 
 
-def plot_violations(viol, asm, tdata, tmin, tmax, path, n_bars=25, n_curves=6, dpi=600):
+def plot_violations(viol, asm, tdata, points, path, n_bars=25, n_curves=6, dpi=600):
     """Left: worst k/k_collision of the most severe reaction directions.  Right: k(T) against the limit for the worst few."""
     import matplotlib
     matplotlib.use("Agg")
@@ -92,12 +99,7 @@ def plot_violations(viol, asm, tdata, tmin, tmax, path, n_bars=25, n_curves=6, d
 
     from .chemistry.network import reaction_label
 
-    worst = {}
-    for v in viol:                                             # keep the worst condition of each reaction direction
-        key = (v.label, v.direction)
-        if key not in worst or v.ratio > worst[key].ratio:
-            worst[key] = v
-    ranked = sorted(worst.values(), key=lambda v: -v.ratio)
+    ranked = sorted(viol, key=lambda v: -v.ratio)
     by_label = {reaction_label(t.kind, t.index): t for t in asm.reactions}
 
     fig, (a, b) = plt.subplots(1, 2, figsize=(15, 8), gridspec_kw=dict(width_ratios=[1.25, 1]))
@@ -108,19 +110,20 @@ def plot_violations(viol, asm, tdata, tmin, tmax, path, n_bars=25, n_curves=6, d
     a.set_yticklabels([f"{v.label} {v.direction[0]}: {v.equation}"[:62] for v in top], fontsize=8)
     a.axvline(1, color="k", lw=1)
     a.set_xscale("log")
-    a.set_xlabel("worst  k / k_collision  over the T-P range")
-    a.set_title(f"{len(worst)} reaction directions exceed the collision limit (top {len(top)} shown)")
+    a.set_xlabel("worst  k / k_collision  over the tested points")
+    a.set_title(f"{len(ranked)} reaction directions exceed the collision limit (top {len(top)} shown)")
     a.set_xlim(left=1)
     from matplotlib.patches import Patch
     a.legend(handles=[Patch(color=c, label=d) for d, c in colors.items()], loc="lower right")
 
-    Ts = np.linspace(tmin, tmax, 60)
+    along = sorted(points, key=lambda q: q[1])                 # follow the T-P profile
+    Ts = [T for T, _ in along]
     for v, c in zip(ranked[:n_curves], plt.cm.tab10.colors):
         t = by_label[v.label]
-        k = [rate_of(asm, t, v.direction, T, v.p) for T in Ts]
+        k = [rate_of(asm, t, v.direction, T, P) for T, P in along]
         side = t.reactants if v.direction == "forward" else t.products
         lim = [collision_limit([tdata[asm.names[n]] for n in side], T) for T in Ts]
-        b.plot(Ts, k, color=c, label=f"{v.label} {v.direction[0]} ({v.p:.2g} Pa)")
+        b.plot(Ts, k, color=c, label=f"{v.label} {v.direction[0]}")
         b.plot(Ts, lim, color=c, ls="--", lw=1)
     b.set_yscale("log")
     b.set_xlabel("T [K]")
@@ -137,15 +140,13 @@ def write_corrections(log, path):
     """One line per corrected reaction direction."""
     import numpy as np
 
-    from .chemistry.collision import CASE_NAME
     with open(path, "w") as f:
         f.write("# collision-limit treatment (see chemistry.collision_limit in the configuration)\n")
-        f.write("# treated    = above the limit at the lowest T: rate = k_coll(T) * min(1, k(T_max)/k_coll(T_max)) at every layer\n")
-        f.write("# unresolved = above the limit only at the highest T: left unchanged\n")
-        f.write("# label\tdirection\ttreatment\tlayers at the limit\tmax k/k_coll before\tmax k/k_coll after\treaction\n")
+        f.write("# capped   = no pressure dependence: set to the limit in the layers above it\n")
+        f.write("# frozen = pressure-dependent: min(k, k(1000 K) below 1000 K, k_coll) in every layer\n")
+        f.write("# label\tdirection\ttreatment\tlayers changed\tmax k/k_coll before\treaction\n")
         for c in sorted(log, key=lambda c: -np.nanmax(c.before / c.limit)):
-            f.write(f"{c.label}\t{c.direction}\t{CASE_NAME[c.case]}\t{c.clamped}\t{np.nanmax(c.before / c.limit):.3g}"
-                    f"\t{c.max_ratio_after:.3g}\t{c.equation}\n")
+            f.write(f"{c.label}\t{c.direction}\t{'frozen' if c.pdep else 'capped'}\t{c.layers}\t{np.nanmax(c.before / c.limit):.3g}\t{c.equation}\n")
     return path
 
 
@@ -160,10 +161,7 @@ def plot_corrections(log, path, n=6, dpi=600):
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from .chemistry.collision import TREATED
-
-    treated = [c for c in log if c.case == TREATED]
-    treated.sort(key=lambda c: -np.nanmax(c.before / c.limit))
+    treated = sorted(log, key=lambda c: -np.nanmax(c.before / c.limit))
     if not treated:
         return None
     fig, (a, b) = plt.subplots(1, 2, figsize=(14, 7))

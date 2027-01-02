@@ -10,9 +10,10 @@ with ``sigma`` the arithmetic mean of the collision diameters, ``eps`` the geome
 and ``mu`` the reduced mass of the species on that side of the reaction.
 
 Both directions are tested wherever that side has two or more species.  Reactions with one species on a
-side (unimolecular directions) and photolysis are not tested.  A reaction is evaluated at the extreme
-temperatures and, if its rate depends on pressure (third-body, falloff, PLOG, Chebyshev), at the extreme
-pressures as well.  Rates are evaluated as the model uses them, with M = P / kB T.
+side (unimolecular directions) and photolysis are not tested.  Each layer of the atmosphere is tested at its
+own temperature and pressure, and a rate that never exceeds the limit is left as written.  A rate that does is
+treated according to its kind (see :func:`correct_reaction`).  Rates are evaluated as the model uses them, with
+M = P / kB T.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from .mechanism import K_BOLTZMANN, P_STANDARD
 KB = 1.380649e-23            # J/K
 NA = 6.02214076e23           # 1/mol
 AMU_KG = 1.0 / (1000.0 * NA)
+T_FREEZE = 1000.0            # K; see correct_reaction
 
 
 @dataclass(frozen=True)
@@ -122,67 +124,18 @@ def collision_limit(species: list, T: float) -> float:
     return float(k) if k.ndim == 0 else k
 
 
-# result codes
-UNCHANGED, TREATED, UNRESOLVED = 0, 1, 3
-CASE_NAME = {TREATED: "treated", UNRESOLVED: "unresolved"}
-
-
-def limit_rate(k, k_lo, k_hi, lim, lim_lo, lim_hi):
-    """Bring a rate coefficient under the collision limit with one smooth formula.
-
-    ``k`` and ``lim`` are the rate and the collision limit at the points of interest (arrays over layers);
-    ``k_lo`` and ``k_hi`` are the rate at the lowest and the highest temperature of the model, at each
-    point's own pressure, and ``lim_lo``, ``lim_hi`` the limit at those temperatures.
-
-    A direction is *treated* when its rate exceeds the limit at the lowest temperature at any point (the
-    barrierless / negative-barrier behaviour).  Its rate is then replaced everywhere by::
-
-        k = lim(T) * min(1, k_hi / lim_hi)
-
-    i.e. the highest-temperature rate is kept and the curve is parallel to the collision rate; where even the
-    highest-temperature rate is above the limit the ratio is capped at 1 and the rate is the collision rate.
-    The result never exceeds the limit, is largest at the highest temperature, and varies smoothly with
-    pressure (no switching of rules between layers).
-
-    A direction that is above the limit only at the highest temperature is *unresolved*: it is left as it is.
-
-    Returns ``(k_new, case)`` with ``case`` one of ``UNCHANGED, TREATED, UNRESOLVED`` (one value per direction).
-    """
-    k, lim = np.asarray(k, float), np.asarray(lim, float)
-    k_lo, k_hi = np.asarray(k_lo, float), np.asarray(k_hi, float)
-    if np.any(k_lo > lim_lo):
-        ratio = np.minimum(1.0, k_hi / lim_hi)
-        return lim * ratio, TREATED
-    if np.any(k_hi > lim_hi):
-        return k, UNRESOLVED
-    return k, UNCHANGED
-
-
 @dataclass
 class Correction:
     label: str
     equation: str
-    direction: str
-    case: int                # TREATED / UNRESOLVED
-    layers: int              # number of layers the rule was applied to
-    clamped: int             # of these, layers where the rate equals the collision rate
+    direction: str           # the direction that exceeded the limit
+    layers: int              # number of layers that were changed
+    pdep: bool               # pressure-dependent: frozen below T_FREEZE as well as capped
     before: np.ndarray       # rate coefficient per layer before / after the treatment
     after: np.ndarray
     limit: np.ndarray        # collision limit per layer
     t: np.ndarray            # layer temperature [K]
     p: np.ndarray            # layer pressure [Pa]
-    max_ratio_after: float   # largest k / limit left over the layers (<= 1 unless unresolved)
-
-
-def _conditions(rx, tmin, tmax, pmin, pmax):
-    c = [(tmin, pmin)]
-    if tmax != tmin:
-        c.append((tmax, pmin))
-    if rx.kind != "elementary" and pmax != pmin:
-        c.append((tmin, pmax))
-        if tmax != tmin:
-            c.append((tmax, pmax))
-    return c
 
 
 def rate_of(asm, t, direction: str, T: float, P: float):
@@ -204,94 +157,70 @@ def rate_of(asm, t, direction: str, T: float, P: float):
     return kf * math.exp(dg - dn * math.log(P_STANDARD / (K_BOLTZMANN * T) * 1e-6))
 
 
-def correct_reaction(asm, t, kf, kr, tl, pl, threebody, transport, tmin, tmax, m_ratio=None):
-    """Apply :func:`limit_rate` to the forward and reverse rate of one thermal reaction.
+def correct_reaction(asm, t, kf, kr, tl, pl, transport, threebody=1.0, m_ratio=None):
+    """Bring the forward and reverse rate of one thermal reaction under the collision limit.
 
-    ``kf``, ``kr`` are the rate coefficients at the layers (``tl`` [K], ``pl`` [Pa]).  Detailed balance is kept:
-    when one direction is corrected the other is recomputed from it with the equilibrium constant.  The
-    forward direction is treated first; the reverse is then tested with the corrected forward rate.
-    Directions with fewer than two species, or species without transport data, are left alone.
-    See :func:`limit_rate` for the rule.
+    ``kf``, ``kr`` are the rate coefficients at the layers (``tl`` [K], ``pl`` [Pa]).  Nothing happens to a
+    direction that stays below the limit in every layer.  Where one exceeds it:
+
+    * a rate that does not depend on pressure is set to the limit in those layers only;
+    * a pressure-dependent rate (third body, falloff, ...) is frozen when cold: in every layer it becomes
+      ``min(k, k(T_FREEZE, p) if T < T_FREEZE, k_coll(T))``.  At ``T_FREEZE`` and hotter it is the rate as
+      written; colder, it does not grow beyond its value at ``T_FREEZE`` and the local pressure, so it still
+      falls with pressure.  A rate is never raised.
+
+    Both directions are always scaled by the same factor, so detailed balance is kept.  Directions with fewer
+    than two species, or species without transport data, are not tested.
     Returns ``(kf, kr, [Correction, ...])``.
     """
     from .network import reaction_label
 
     rx = t.rx
     kf, kr = np.array(kf, float), np.array(kr, float)
-    has_rev = bool(np.any(kr > 0))
-    g = {n: asm.thermo[n].g_rt for n in set(t.reactants) | set(t.products) if n in asm.thermo}
-
-    def f_of(T):                                              # kr / kf
-        if not has_rev:
-            return np.zeros_like(np.asarray(T, float))
-        dg = sum(np.asarray(g[n](T), float) for n in t.products) - sum(np.asarray(g[n](T), float) for n in t.reactants)
-        dn = len(t.products) - len(t.reactants)
-        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-            out = np.exp(dg - dn * np.log(P_STANDARD / (K_BOLTZMANN * np.asarray(T, float)) * 1e-6))
-        return np.nan_to_num(out, nan=0.0, posinf=0.0)
-
-    def corner(T):
-        Ta = np.full(tl.shape, float(T))                      # some rate laws need T and P of equal shape
-        M = pl / (K_BOLTZMANN * Ta) * 1e-6
-        share = rx.default_efficiency if m_ratio is None else m_ratio   # [M] over the total density
-        k = np.broadcast_to(np.asarray(rx.forward(Ta, pl, share * M), float), tl.shape).copy()
-        return k * (threebody if rx.has_third_body else 1.0)
-
-    f_l, f_h, f_t = f_of(tmin), f_of(tmax), f_of(tl)
-    kfl, kfh = corner(tmin), corner(tmax)
     kf0, kr0 = kf.copy(), kr.copy()
-    events = []                                               # (direction, case, mask of layers)
+    pdep = rx.kind != "elementary"
+    events = []                                               # (direction, limit, number of layers)
 
-    def run(direction, species, k, kl, kh):
+    def frozen(direction):
+        """Rate of one direction as written, at max(T, T_FREEZE) and each layer's pressure."""
+        T = np.maximum(tl, T_FREEZE)
+        share = rx.default_efficiency if m_ratio is None else m_ratio     # [M] over the total density
+        M = share * pl / (K_BOLTZMANN * T) * 1e-6
+        k = np.broadcast_to(np.asarray(rx.forward(T, pl, M), float), tl.shape)
+        if rx.has_third_body:
+            k = k * threebody
+        if direction == "reverse":
+            g = {n: np.asarray(asm.thermo[n].g_rt(T), float) for n in set(t.reactants) | set(t.products)}
+            dg = sum(g[n] for n in t.products) - sum(g[n] for n in t.reactants)
+            k = k * np.exp(dg - (len(t.products) - len(t.reactants)) * np.log(P_STANDARD / (K_BOLTZMANN * T) * 1e-6))
+        return k
+
+    for direction, species in (("forward", t.reactants), ("reverse", t.products)):
+        if len(species) < 2 or any(asm.names.get(n) not in transport for n in species):
+            continue
         sp = [transport[asm.names[n]] for n in species]
-        lim, ll, lh = collision_limit(sp, tl), collision_limit(sp, tmin), collision_limit(sp, tmax)
-        new, case = limit_rate(k, kl, kh, lim, ll, lh)
-        newl, _ = limit_rate(kl, kl, kh, ll, ll, lh)
-        newh, _ = limit_rate(kh, kl, kh, lh, ll, lh)
-        return new, case, newl, newh, lim
-
-    limits, events = {}, []                                   # events: (direction, case)
-    if len(t.reactants) >= 2 and all(asm.names.get(n) in transport for n in t.reactants):
-        sp = [transport[asm.names[n]] for n in t.reactants]
-        lim, ll, lh = collision_limit(sp, tl), collision_limit(sp, tmin), collision_limit(sp, tmax)
-        new, case = limit_rate(kf, kfl, kfh, lim, ll, lh)
-        limits["forward"] = lim
-        if case == TREATED:
-            r = np.minimum(1.0, kfh / lh)
-            kfl, kfh = ll * r, lh * r                          # corner rates after the treatment
-            kf = new
-            kr = kf * f_t if has_rev else kr
-        if case != UNCHANGED:
-            events.append(("forward", case))
-    if has_rev and len(t.products) >= 2 and all(asm.names.get(n) in transport for n in t.products):
-        sp = [transport[asm.names[n]] for n in t.products]
-        lim, ll, lh = collision_limit(sp, tl), collision_limit(sp, tmin), collision_limit(sp, tmax)
-        new, case = limit_rate(kf * f_t, kfl * f_l, kfh * f_h, lim, ll, lh)
-        limits["reverse"] = lim
-        if case == TREATED:
-            ok = (f_t > 0) & np.isfinite(f_t)
-            kf = np.where(ok, new / np.where(ok, f_t, 1.0), kf)
-            kr = kf * f_t
-        if case != UNCHANGED:
-            events.append(("reverse", case))
+        lim = collision_limit(sp, tl)
+        k = kf if direction == "forward" else kr
+        over = k > lim
+        if not over.any():
+            continue
+        new = np.minimum(k, lim)
+        if pdep and not events:                           # a second direction is only capped
+            new = np.fmin(new, frozen(direction))
+        scale = np.where(k > 0, new / np.where(k > 0, k, 1.0), 1.0)
+        kf, kr = kf * scale, kr * scale
+        events.append((direction, lim, int((new < k).sum())))
 
     label = reaction_label(t.kind, t.index)
-    logs = []
-    for direction, case in events:
-        before, after = (kf0, kf) if direction == "forward" else (kr0, kr)
-        lim = limits[direction]
-        with np.errstate(invalid="ignore", divide="ignore"):
-            ratio = after / lim
-            worst = float(np.nanmax(ratio))
-        treated = case == TREATED
-        logs.append(Correction(label, rx.equation, direction, case, tl.size if treated else 0,
-                               int((ratio > 1 - 1e-9).sum()) if treated else 0, before, after, lim,
-                               np.asarray(tl, float), np.asarray(pl, float), worst))
+    logs = [Correction(label, rx.equation, d, n, pdep, kf0 if d == "forward" else kr0,
+                       kf if d == "forward" else kr, lim, np.asarray(tl, float), np.asarray(pl, float))
+            for d, lim, n in events]
     return kf, kr, logs
 
 
-def check_collision_limits(asm, transport: dict, tmin: float, tmax: float, pmin: float, pmax: float):
-    """Test every thermal reaction of an assembly.  Returns ``(violations, summary)``.
+def check_collision_limits(asm, transport: dict, points):
+    """Test every thermal reaction of an assembly at the (T [K], P [Pa]) ``points``, normally those of the
+    atmosphere's layers.  Returns ``(violations, summary)``.
 
     ``summary`` counts the reactions tested, those that pass and fail, and the species without transport data.
     """
@@ -310,7 +239,7 @@ def check_collision_limits(asm, transport: dict, tmin: float, tmax: float, pmin:
             no_data |= miss
             continue
         tested += 1
-        for T, P in _conditions(rx, tmin, tmax, pmin, pmax):
+        for T, P in points:
             for direction in sides:
                 k = rate_of(asm, t, direction, T, P)
                 if k is None:

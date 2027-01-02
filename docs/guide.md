@@ -245,10 +245,11 @@ mean molecular weight, molecular diffusion follows the composition as it evolves
 Reverse rate coefficients follow from detailed balance with the NASA polynomials. Reactions written `=>`, or
 involving O(1D), SO21, SO23 or HNO4, have no reverse.
 
-**Collision limit.** A rate coefficient cannot exceed the rate of collisions. If a direction with two or more
-reactants exceeds that limit at the lowest temperature of the model, it is replaced by a curve parallel to the
-collision rate that keeps its value at the highest temperature, and never exceeds the limit. Directions that exceed
-it only at the highest temperature are reported and left unchanged. Switch this off with
+**Collision limit.** A rate coefficient cannot exceed the rate of collisions. Each layer is tested at its own
+temperature and pressure, and a rate with two or more reactants that never exceeds the limit is left as written. One
+that does, and does not depend on pressure, is set to the limit in those layers. A pressure-dependent one is, in every
+layer, kept at or below the limit and, where it is colder than 1000 K, at or below its value at 1000 K and the same
+pressure, so that it still falls with pressure. No rate is raised. The other direction follows from detailed balance. Switch this off with
 `chemistry.collision_limit`.
 
 **Condensation.** Water above its saturation density is removed at a rate set by `transport.aerosol_size`

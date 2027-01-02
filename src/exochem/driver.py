@@ -47,13 +47,11 @@ def run_config(cfg: Config, nmax: Optional[int] = None, write: bool = True, verb
     if write and model.network.collision_log:                  # which reactions the collision-limit treatment changed
         try:
             from .collision_check import plot_corrections, write_corrections
-            from .chemistry.collision import CASE_NAME
             clog = model.network.collision_log
             write_corrections(clog, out / "CollisionCorrections.txt")
             plot_corrections(clog, out / "CollisionCorrections.png", dpi=cfg.plots.dpi)
-            by = ", ".join(f"{sum(1 for x in clog if x.case == c)} {CASE_NAME[c]}" for c in CASE_NAME
-                           if any(x.case == c for x in clog))
-            log(f"[exochem] collision limit: {by} reaction directions; list in {out / 'CollisionCorrections.txt'}")
+            log(f"[exochem] collision limit: {len(clog)} reaction directions changed; "
+                f"list in {out / 'CollisionCorrections.txt'}")
         except Exception as e:  # noqa: BLE001
             log(f"[exochem] collision corrections not written ({type(e).__name__}: {e}); continuing")
 
