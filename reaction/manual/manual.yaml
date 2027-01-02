@@ -550,8 +550,8 @@ gas-reactions:
   rate-constant: {A: 180664222.8, b: 0, Ea: 0}
   note: 'NIST, 300 K'
 - equation: 'COS + OH <=> CO2 + HS'
-  rate-constant: {A: 460091.554064, b: 0, Ea: 67114.3422537}
-  note: 'JPL, 200-300 K'
+  rate-constant: {A: 1415200, b: 0, Ea: 17826}
+  note: 'Bedjanian 2024, Atmosphere 15, 576 (doi:10.3390/atmos15050576), measured 365-960 K; extrapolated outside'
 - equation: 'COS + CH <=> CHO + CS'
   rate-constant: {A: 120442815.2, b: 0, Ea: -1579.74789745}
   note: 'NIST, 297-667 K; product assumed'
